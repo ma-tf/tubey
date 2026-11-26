@@ -20,7 +20,19 @@ type Programs = { triad: WebGLProgram; blur: WebGLProgram; composite: WebGLProgr
 
 type Target = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
 
-type State = { gl: Gl; surface: Surface; programs: Programs; limits: GlLimits; lost: boolean };
+type Targets = { width: number; height: number; list: [Target, Target, Target] };
+
+type Sampled = { from: Surface; texture: WebGLTexture };
+
+type State = {
+  gl: Gl;
+  surface: Surface;
+  programs: Programs;
+  limits: GlLimits;
+  lost: boolean;
+  targets?: Targets;
+  sampled?: Sampled;
+};
 
 export type TriadGl = {
   render: (samples: Surface, layout: TriadGrid, sigma: number) => Surface | null;
@@ -168,12 +180,28 @@ function drawComposite(state: State, triads: Target, glow: Target, layout: Triad
   draw(gl, null, layout.width, layout.height);
 }
 
-function release(gl: Gl, textures: WebGLTexture[], targets: Target[]) {
-  for (const texture of textures) gl.deleteTexture(texture);
-  for (const target of targets) {
+function targetsFor(state: State, width: number, height: number): [Target, Target, Target] {
+  const { gl, targets } = state;
+  if (targets?.width === width && targets.height === height) return targets.list;
+  for (const target of targets?.list ?? []) {
     gl.deleteFramebuffer(target.framebuffer);
     gl.deleteTexture(target.texture);
   }
+  const list: [Target, Target, Target] = [
+    renderTarget(gl, width, height),
+    renderTarget(gl, width, height),
+    renderTarget(gl, width, height),
+  ];
+  state.targets = { width, height, list };
+  return list;
+}
+
+function samplesFor(state: State, samples: Surface): WebGLTexture {
+  if (state.sampled?.from === samples) return state.sampled.texture;
+  if (state.sampled) state.gl.deleteTexture(state.sampled.texture);
+  const texture = sampleTexture(state.gl, samples);
+  state.sampled = { from: samples, texture };
+  return texture;
 }
 
 function renderGl(state: State, samples: Surface, layout: TriadGrid, sigma: number) {
@@ -182,9 +210,8 @@ function renderGl(state: State, samples: Surface, layout: TriadGrid, sigma: numb
   if (state.lost || gl.isContextLost() || !fitsLimits(state.limits, sizes)) return null;
   surface.width = layout.width;
   surface.height = layout.height;
-  const sampled = sampleTexture(gl, samples);
-  const targets = [0, 1, 2].map(() => renderTarget(gl, layout.width, layout.height));
-  const [triads, across, glow] = targets as [Target, Target, Target];
+  const sampled = samplesFor(state, samples);
+  const [triads, across, glow] = targetsFor(state, layout.width, layout.height);
   drawTriads(state, sampled, layout, triads);
   drawBlur(
     state,
@@ -194,9 +221,7 @@ function renderGl(state: State, samples: Surface, layout: TriadGrid, sigma: numb
   );
   drawBlur(state, { from: across.texture, to: glow, across: false, contrast: 0 }, layout, sigma);
   drawComposite(state, triads, glow, layout);
-  const healthy = gl.getError() === gl.NO_ERROR && !gl.isContextLost();
-  release(gl, [sampled], targets);
-  return healthy ? surface : null;
+  return gl.getError() === gl.NO_ERROR && !gl.isContextLost() ? surface : null;
 }
 
 export function createTriadGl(createSurface: CreateSurface): TriadGl | null {

@@ -6,10 +6,12 @@ import { documentSurface } from "@features/crt/surface";
 
 type Listener = (reply: CrtReply) => void;
 
+type CrashListener = () => void;
+
 export type Transport = {
   send: (request: CrtRequest) => void;
   attach: (canvas: HTMLCanvasElement) => void;
-  listen: (listener: Listener) => void;
+  listen: (listener: Listener, onCrash: CrashListener) => void;
   dispose: () => void;
 };
 
@@ -31,10 +33,12 @@ function workerTransport(): Transport {
       const offscreen = canvas.transferControlToOffscreen();
       worker.postMessage({ type: "attach", canvas: offscreen } satisfies CrtRequest, [offscreen]);
     },
-    listen: (listener) => {
+    listen: (listener, onCrash) => {
       worker.addEventListener("message", (event: MessageEvent<unknown>) => {
         if (isCrtReply(event.data)) listener(event.data);
       });
+      worker.addEventListener("error", onCrash);
+      worker.addEventListener("messageerror", onCrash);
     },
     dispose: () => worker.terminate(),
   };

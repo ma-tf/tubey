@@ -10,7 +10,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@components/ui/empty";
-import { useCrt } from "@features/crt/use-crt";
+import { useCrt, type CrtError } from "@features/crt/use-crt";
 import { UploadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useRef, useState } from "react";
@@ -69,7 +69,10 @@ export function CrtUpload({
         event.preventDefault();
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        setDragging(false);
+      }}
       onDrop={onDrop}
       {...props}
     >
@@ -143,18 +146,41 @@ export function Crt({ className, ...props }: ComponentProps<"section">) {
   );
 }
 
-export function CrtWorkbench() {
-  const { canvasRef, loaded, load, clear, save, saving, rendering } = useCrt();
+const errorMessages: Record<CrtError, string> = {
+  screen: "That image couldn’t be shown. Try a PNG, JPEG or WebP file.",
+  export: "The PNG couldn’t be saved. Try again.",
+  crashed: "The renderer stopped. Reload the page to try again.",
+};
 
-  return loaded ? (
-    <CrtScreen
-      canvasRef={canvasRef}
-      rendering={rendering}
-      saving={saving}
-      onSave={save}
-      onClear={clear}
-    />
-  ) : (
-    <CrtUpload onFile={load} />
+export function CrtAlert({
+  error,
+  className,
+  ...props
+}: ComponentProps<"p"> & { error: CrtError }) {
+  return (
+    <p role="alert" className={cn("text-sm text-destructive", className)} {...props}>
+      {errorMessages[error]}
+    </p>
+  );
+}
+
+export function CrtWorkbench() {
+  const { canvasRef, loaded, load, clear, save, saving, rendering, error } = useCrt();
+
+  return (
+    <>
+      {loaded ? (
+        <CrtScreen
+          canvasRef={canvasRef}
+          rendering={rendering}
+          saving={saving}
+          onSave={save}
+          onClear={clear}
+        />
+      ) : (
+        <CrtUpload onFile={load} />
+      )}
+      {error && <CrtAlert error={error} />}
+    </>
   );
 }

@@ -194,4 +194,40 @@ describe("createRenderer", () => {
       message: "no canvas",
     });
   });
+
+  it("reports a screen render that quietly does nothing", async () => {
+    const { handle, replies } = setup(vi.fn(async () => false));
+    await handle({ type: "attach", canvas: surface() });
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "render", job: 2, size });
+
+    expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "screen" });
+  });
+
+  it("reports a render before a canvas is attached", async () => {
+    const { handle, replies } = setup();
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "render", job: 2, size });
+
+    expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "screen" });
+  });
+
+  it("reports an export whose PNG cannot be encoded", async () => {
+    const replies: CrtReply[] = [];
+    const handle = createRenderer({
+      post: (reply) => replies.push(reply),
+      createSurface: surface,
+      decode: async (input) => bitmap(input.size, 2),
+      grain: async () => undefined,
+      render: async () => true,
+      toBlob: async () => null,
+    });
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "export", job: 2, size });
+
+    expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "export" });
+  });
 });

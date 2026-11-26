@@ -58,7 +58,25 @@ function emitTriad(painter: Painter, x: number, y: number, cell: number, channel
   emitDot(painter, x, y + spread, radius, `rgb(0 0 ${blue})`);
 }
 
+type CachedSamples = { grain: ImageBitmap | undefined; key: string; samples: Surface };
+
+const sampleCache = new WeakMap<object, CachedSamples>();
+
 function drawSamples(
+  source: CanvasImageSource,
+  grain: ImageBitmap | undefined,
+  grid: TriadGrid,
+  createSurface: CreateSurface,
+): Surface | null {
+  const key = `${grid.sampleColumns}x${grid.sampleRows}`;
+  const cached = sampleCache.get(source);
+  if (cached?.key === key && cached.grain === grain) return cached.samples;
+  const samples = paintSamples(source, grain, grid, createSurface);
+  if (samples) sampleCache.set(source, { grain, key, samples });
+  return samples;
+}
+
+function paintSamples(
   source: CanvasImageSource,
   grain: ImageBitmap | undefined,
   grid: TriadGrid,

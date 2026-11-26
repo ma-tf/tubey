@@ -3,36 +3,18 @@ import {
   crtHomography,
   crtProjector,
   invertHomography,
-  projector,
-  tiltMatrix,
   type Placement,
+  type Projector,
 } from "@features/crt/project";
 import { describe, expect, it } from "vite-plus/test";
 
-const place = (project: ReturnType<typeof projector>, x: number, y: number): Placement => {
+const place = (project: Projector, x: number, y: number): Placement => {
   const out = { x: 0, y: 0, scale: 0 };
   project(x, y, out);
   return out;
 };
 
-describe("projector", () => {
-  it("is the identity with no rotation and no scale", () => {
-    const matrix = tiltMatrix({ perspective: 900, rotateX: 0, rotateY: 0, scale: 1 });
-    const project = projector(matrix, 600, 400);
-
-    for (const [x, y] of [
-      [0, 0],
-      [300, 200],
-      [600, 400],
-      [123, 321],
-    ] as const) {
-      const out = place(project, x, y);
-      expect(out.x).toBeCloseTo(x);
-      expect(out.y).toBeCloseTo(y);
-      expect(out.scale).toBeCloseTo(1);
-    }
-  });
-
+describe("crtProjector", () => {
   it("keeps the centre in place under the CRT tilt", () => {
     const out = place(crtProjector(600, 400), 300, 200);
 
@@ -76,17 +58,5 @@ describe("homography", () => {
       expect(back.x).toBeCloseTo(x, 6);
       expect(back.y).toBeCloseTo(y, 6);
     }
-  });
-
-  it("projects like the dot projector", () => {
-    const forward = crtHomography(600);
-    const viaHomography = { x: 0, y: 0, scale: 1 };
-    const viaProjector = { x: 0, y: 0, scale: 1 };
-    applyHomography(forward, 600 - 300, 400 - 200, viaHomography);
-    crtProjector(600, 400)(600, 400, viaProjector);
-
-    expect(viaHomography.x + 300).toBeCloseTo(viaProjector.x, 6);
-    expect(viaHomography.y + 200).toBeCloseTo(viaProjector.y, 6);
-    expect(viaHomography.scale).toBeCloseTo(viaProjector.scale, 6);
   });
 });

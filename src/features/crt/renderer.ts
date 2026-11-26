@@ -64,15 +64,18 @@ export function createRenderer(deps: RendererDeps) {
 
   const renderScreen = async (job: number, size: RenderSize) => {
     jobs.begin("screen", job);
-    if (canvas && (await draw("screen", job, size, canvas))) deps.post({ type: "rendered", job });
+    if (!canvas) throw new Error("No canvas is attached");
+    if (!(await draw("screen", job, size, canvas))) throw new Error("The screen did not render");
+    deps.post({ type: "rendered", job });
   };
 
   const renderExport = async (job: number, size: RenderSize) => {
     jobs.begin("export", job);
     const target = deps.createSurface(size.width, size.height);
-    if (!(await draw("export", job, size, target))) return;
+    if (!(await draw("export", job, size, target))) throw new Error("The export did not render");
     const blob = await toBlob(target);
-    if (blob && jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
+    if (!blob) throw new Error("The PNG could not be encoded");
+    if (jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
   };
 
   const clear = (job: number) => {

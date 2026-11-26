@@ -4,13 +4,14 @@ import type { Transport } from "@features/crt/transport";
 import type { RefObject } from "react";
 
 import { createJobTracker } from "@features/crt/jobs";
-import { replyKind, replyOutcome } from "@features/crt/protocol";
+import { replyKind } from "@features/crt/protocol";
 import { displaySize, exportSize } from "@features/crt/render";
 import { createTransport } from "@features/crt/transport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
 const MAX_DENSITY = 2;
+const MIN_SCREEN_HEIGHT = 240;
 
 type SourceSize = { width: number; height: number };
 
@@ -41,7 +42,10 @@ function availableSpace(canvas: HTMLCanvasElement) {
   const below = frame ? frame.getBoundingClientRect().bottom - canvasBox.bottom : 0;
   return {
     width: canvas.parentElement?.clientWidth ?? canvasBox.width,
-    height: window.innerHeight - (canvasBox.top + window.scrollY) - below,
+    height: Math.max(
+      MIN_SCREEN_HEIGHT,
+      window.innerHeight - (canvasBox.top + window.scrollY) - below,
+    ),
   };
 }
 
@@ -89,24 +93,45 @@ type ReplyHandlers = {
   setSource: (source: LoadedSource) => void;
   settleRender: () => void;
   setSaving: (saving: boolean) => void;
+  setError: (error: CrtError | null) => void;
   fileName: () => string;
 };
 
+export type CrtError = "screen" | "export" | "crashed";
+
 function applyReply(reply: CrtReply, handlers: ReplyHandlers) {
-  const outcome = replyOutcome(reply);
-  if (outcome.source) handlers.setSource({ ...outcome.source, job: reply.job });
-  if (outcome.rendering === false) handlers.settleRender();
-  if (outcome.saving === false) handlers.setSaving(false);
-  if (outcome.blob) downloadBlob(outcome.blob, `${handlers.fileName()}-crt.png`);
+  switch (reply.type) {
+    case "loaded":
+      handlers.setSource({ width: reply.width, height: reply.height, job: reply.job });
+      return;
+    case "rendered":
+      handlers.settleRender();
+      return;
+    case "exported":
+      handlers.setSaving(false);
+      downloadBlob(reply.blob, `${handlers.fileName()}-crt.png`);
+      return;
+    case "failed":
+      if (reply.kind === "screen") handlers.settleRender();
+      else handlers.setSaving(false);
+      handlers.setError(reply.kind);
+  }
 }
 
 function useTransport(tracker: JobTracker, handlers: ReplyHandlers) {
   const transportRef = useRef<Transport | null>(null);
   useEffect(() => {
     const transport = createTransport();
-    transport.listen((reply) => {
-      if (tracker.isCurrent(replyKind(reply), reply.job)) applyReply(reply, handlers);
-    });
+    transport.listen(
+      (reply) => {
+        if (tracker.isCurrent(replyKind(reply), reply.job)) applyReply(reply, handlers);
+      },
+      () => {
+        handlers.settleRender();
+        handlers.setSaving(false);
+        handlers.setError("crashed");
+      },
+    );
     transportRef.current = transport;
     return () => {
       transport.dispose();
@@ -171,11 +196,18 @@ export function useCrt() {
   const fileNameRef = useRef("image");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<CrtError | null>(null);
   const tick = useResizeTick();
   const { next, tracker } = useJobs();
   const { renderKey, requestedKeyRef, settle, rendering } = useRenderStatus(source, tick);
   const handlers = useMemo<ReplyHandlers>(
-    () => ({ setSource, settleRender: settle, setSaving, fileName: () => fileNameRef.current }),
+    () => ({
+      setSource,
+      settleRender: settle,
+      setSaving,
+      setError,
+      fileName: () => fileNameRef.current,
+    }),
     [settle],
   );
   const transportRef = useTransport(tracker, handlers);
@@ -195,6 +227,7 @@ export function useCrt() {
   const load = useCallback(
     (file: File) => {
       fileNameRef.current = baseName(file.name);
+      setError(null);
       send({ type: "load", job: next("reset"), file });
     },
     [next, send],
@@ -204,12 +237,14 @@ export function useCrt() {
     send({ type: "clear", job: next("reset") });
     setSource(null);
     setSaving(false);
+    setError(null);
   }, [next, send]);
 
   const save = useCallback(() => {
     if (!source) return;
     const size = exportSize(source.width, source.height);
     setSaving(true);
+    setError(null);
     send({
       type: "export",
       job: next("export"),
@@ -217,5 +252,5 @@ export function useCrt() {
     });
   }, [source, next, send, displayWidthRef]);
 
-  return { canvasRef, loaded: source !== null, load, clear, save, saving, rendering };
+  return { canvasRef, loaded: source !== null, load, clear, save, saving, rendering, error };
 }

@@ -46,7 +46,7 @@ function scale(factor: number): Matrix {
   return [factor, 0, 0, 0, 0, factor, 0, 0, 0, 0, factor, 0, 0, 0, 0, 1];
 }
 
-export function tiltMatrix(tilt: Tilt): Matrix {
+function tiltMatrix(tilt: Tilt): Matrix {
   return [
     perspective(tilt.perspective),
     rotateX(tilt.rotateX),
@@ -57,25 +57,6 @@ export function tiltMatrix(tilt: Tilt): Matrix {
 
 function crtMatrix(width: number): Matrix {
   return tiltMatrix({ perspective: width * 1.5, rotateX: 1.5, rotateY: -4, scale: 1.06 });
-}
-
-export function projector(matrix: Matrix, width: number, height: number): Projector {
-  const centreX = width / 2;
-  const centreY = height / 2;
-  return (x, y, out) => {
-    const localX = x - centreX;
-    const localY = y - centreY;
-    const w = at(matrix, 3, 0) * localX + at(matrix, 3, 1) * localY + at(matrix, 3, 3) || 1;
-    out.x =
-      (at(matrix, 0, 0) * localX + at(matrix, 0, 1) * localY + at(matrix, 0, 3)) / w + centreX;
-    out.y =
-      (at(matrix, 1, 0) * localX + at(matrix, 1, 1) * localY + at(matrix, 1, 3)) / w + centreY;
-    out.scale = 1 / w;
-  };
-}
-
-export function crtProjector(width: number, height: number): Projector {
-  return projector(crtMatrix(width), width, height);
 }
 
 export type Homography = readonly number[];
@@ -110,4 +91,15 @@ export function applyHomography(h: Homography, x: number, y: number, out: Placem
   out.x = ((h[0] ?? 0) * x + (h[1] ?? 0) * y + (h[2] ?? 0)) / w;
   out.y = ((h[3] ?? 0) * x + (h[4] ?? 0) * y + (h[5] ?? 0)) / w;
   out.scale = 1 / w;
+}
+
+export function crtProjector(width: number, height: number): Projector {
+  const homography = crtHomography(width);
+  const centreX = width / 2;
+  const centreY = height / 2;
+  return (x, y, out) => {
+    applyHomography(homography, x - centreX, y - centreY, out);
+    out.x += centreX;
+    out.y += centreY;
+  };
 }

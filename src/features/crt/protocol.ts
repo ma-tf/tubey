@@ -28,23 +28,3 @@ export function replyKind(reply: CrtReply): JobKind {
   if (reply.type === "failed") return reply.kind;
   return reply.type === "exported" ? "export" : "screen";
 }
-
-export type ReplyOutcome = {
-  source?: { width: number; height: number };
-  rendering?: false;
-  saving?: false;
-  blob?: Blob;
-};
-
-export function replyOutcome(reply: CrtReply): ReplyOutcome {
-  switch (reply.type) {
-    case "loaded":
-      return { source: { width: reply.width, height: reply.height } };
-    case "rendered":
-      return { rendering: false };
-    case "exported":
-      return { saving: false, blob: reply.blob };
-    case "failed":
-      return reply.kind === "screen" ? { rendering: false } : { saving: false };
-  }
-}

@@ -1,4 +1,4 @@
-import { isCrtReply, replyKind, replyOutcome } from "@features/crt/protocol";
+import { isCrtReply, replyKind } from "@features/crt/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
 const blob = new Blob(["png"], { type: "image/png" });
@@ -29,21 +29,5 @@ describe("replyKind", () => {
     expect(replyKind({ type: "loaded", job: 1, width: 1, height: 1 })).toBe("screen");
     expect(replyKind({ type: "rendered", job: 1 })).toBe("screen");
     expect(replyKind({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe("screen");
-  });
-});
-
-describe("replyOutcome", () => {
-  it("maps each reply to the state it settles", () => {
-    expect(replyOutcome({ type: "loaded", job: 1, width: 4, height: 3 })).toEqual({
-      source: { width: 4, height: 3 },
-    });
-    expect(replyOutcome({ type: "rendered", job: 1 })).toEqual({ rendering: false });
-    expect(replyOutcome({ type: "exported", job: 1, blob })).toEqual({ saving: false, blob });
-    expect(replyOutcome({ type: "failed", job: 1, kind: "screen", message: "no" })).toEqual({
-      rendering: false,
-    });
-    expect(replyOutcome({ type: "failed", job: 1, kind: "export", message: "no" })).toEqual({
-      saving: false,
-    });
   });
 });
