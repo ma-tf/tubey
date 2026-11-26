@@ -1,0 +1,25 @@
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+minimumReleaseAge: 2880
+minimumReleaseAgeExclude:
+  - vite-plus
+  - "@voidzero-dev/*"
+  - oxlint
+  - "@oxlint/*"
+  - "@oxc-project/*"
+  - cn
+  - "@shadcn/*"
+  - oxlint-tsgolint
+  - "@oxlint-tsgolint/*"
+  - oxfmt
+  - "@oxfmt/*"
+  - vitest
+  - "@vitest/*"
+  - tsrs
+  - "@tsrs/*"
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  - tsrs@7.1.0-beta.tsrs4
+overrides:
+  vite@*: "catalog:"
