@@ -13,7 +13,7 @@ export function App() {
     <Crt>
       <CrtHeader>
         <div className="flex items-center justify-between gap-4">
-          <CrtTitle>CRT</CrtTitle>
+          <CrtTitle>tubey</CrtTitle>
           <ModeToggle />
         </div>
         <CrtDescription>
