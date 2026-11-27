@@ -49,7 +49,7 @@ function availableSpace(canvas: HTMLCanvasElement) {
   const canvasBox = canvas.getBoundingClientRect();
   const below = frame ? frame.getBoundingClientRect().bottom - canvasBox.bottom : 0;
   return {
-    width: canvas.parentElement?.clientWidth ?? canvasBox.width,
+    width: canvas.closest("[data-slot=tube-stage]")?.clientWidth ?? canvasBox.width,
     height: Math.max(
       MIN_SCREEN_HEIGHT,
       window.innerHeight - (canvasBox.top + window.scrollY) - below,
@@ -211,7 +211,23 @@ function useFormats() {
   return formats;
 }
 
+function useObjectUrl(file: File | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) return;
+    const created = URL.createObjectURL(file);
+    setUrl(created);
+    return () => {
+      URL.revokeObjectURL(created);
+      setUrl(null);
+    };
+  }, [file]);
+  return url;
+}
+
 export function useTube() {
+  const [file, setFile] = useState<File | null>(null);
+  const originalUrl = useObjectUrl(file);
   const formats = useFormats();
   const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
   const fileNameRef = useRef("image");
@@ -248,6 +264,7 @@ export function useTube() {
   const load = useCallback(
     (file: File) => {
       fileNameRef.current = baseName(file.name);
+      setFile(file);
       setError(null);
       send({ type: "load", job: next("reset"), file });
     },
@@ -256,6 +273,7 @@ export function useTube() {
 
   const clear = useCallback(() => {
     send({ type: "clear", job: next("reset") });
+    setFile(null);
     setSource(null);
     setSaving(false);
     setError(null);
@@ -290,5 +308,6 @@ export function useTube() {
     formats,
     resolution,
     setResolution,
+    originalUrl,
   };
 }

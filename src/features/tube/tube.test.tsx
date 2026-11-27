@@ -37,6 +37,7 @@ function screen(
   render(
     <TubeScreen
       canvasRef={createRef()}
+      originalUrl="blob:original"
       rendering={rendering}
       large={large}
       saving={saving}
@@ -163,6 +164,35 @@ describe("TubeScreen", () => {
 
     act(() => items[2]?.click());
     expect(onResolutionChange).toHaveBeenCalledWith(RESOLUTIONS[2]);
+  });
+
+  it("compares the original with the processed canvas", () => {
+    screen(false);
+
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:original");
+    expect(
+      container.querySelector("[role=slider] ~ canvas, canvas ~ [role=slider]"),
+    ).not.toBeNull();
+  });
+
+  it("moves the comparison slider from the keyboard", () => {
+    screen(false);
+    const slider = container.querySelector("[role=slider]");
+    const press = (key: string) =>
+      act(() => {
+        slider?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    const value = () => slider?.getAttribute("aria-valuenow");
+
+    expect(value()).toBe("50");
+    press("ArrowRight");
+    expect(value()).toBe("55");
+    press("End");
+    expect(value()).toBe("100");
+    press("ArrowRight");
+    expect(value()).toBe("100");
+    press("Home");
+    expect(value()).toBe("0");
   });
 
   it("offers Save as and Clear", () => {

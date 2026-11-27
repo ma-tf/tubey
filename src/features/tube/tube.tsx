@@ -19,6 +19,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@components/ui/empty";
+import {
+  ImageComparison,
+  ImageComparisonImage,
+  ImageComparisonSlider,
+} from "@components/ui/image-comparison";
 import { FORMATS } from "@features/tube/formats";
 import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { useTube, type TubeError } from "@features/tube/use-tube";
@@ -107,6 +112,7 @@ export function TubeUpload({
 
 export function TubeScreen({
   canvasRef,
+  originalUrl,
   rendering,
   large,
   saving,
@@ -119,6 +125,7 @@ export function TubeScreen({
   ...props
 }: ComponentProps<typeof Card> & {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  originalUrl: string | null;
   rendering: boolean;
   large: boolean;
   saving: boolean;
@@ -131,13 +138,19 @@ export function TubeScreen({
   return (
     <Card aria-busy={rendering} className={className} {...props}>
       <CardContent>
-        <div className="flex justify-center">
-          <canvas
-            ref={canvasRef}
-            role="img"
-            aria-label="Post-processed version of the uploaded image"
-            className="block"
-          />
+        <div data-slot="tube-stage" className="flex justify-center">
+          <ImageComparison>
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label="Post-processed version of the uploaded image"
+              className="block"
+            />
+            {originalUrl && (
+              <ImageComparisonImage src={originalUrl} alt="Original image" position="right" />
+            )}
+            <ImageComparisonSlider label="Share of the original image shown" />
+          </ImageComparison>
         </div>
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
@@ -242,6 +255,7 @@ export function TubeWorkbench() {
       {loaded ? (
         <TubeScreen
           canvasRef={canvasRef}
+          originalUrl={output.originalUrl}
           rendering={rendering}
           large={large}
           saving={saving}
