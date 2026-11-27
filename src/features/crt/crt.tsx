@@ -114,6 +114,7 @@ export function CrtScreen({
         <div className="flex justify-center">
           <canvas
             ref={canvasRef}
+            role="img"
             aria-label="CRT rendering of the uploaded image"
             className="block"
           />
@@ -133,9 +134,9 @@ export function CrtScreen({
   );
 }
 
-export function Crt({ className, ...props }: ComponentProps<"section">) {
+export function Crt({ className, ...props }: ComponentProps<"main">) {
   return (
-    <section
+    <main
       data-slot="crt"
       className={cn(
         "mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-8 md:py-12",
