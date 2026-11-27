@@ -1,4 +1,4 @@
-export type Matrix = readonly number[];
+type Matrix = readonly number[];
 
 export type Placement = { x: number; y: number; scale: number };
 

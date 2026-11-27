@@ -225,15 +225,19 @@ function useObjectUrl(file: File | null) {
   return url;
 }
 
-export function useTube() {
-  const [file, setFile] = useState<File | null>(null);
-  const originalUrl = useObjectUrl(file);
-  const formats = useFormats();
-  const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
-  const fileNameRef = useRef("image");
+function useReplyState() {
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
+  return { source, setSource, saving, setSaving, error, setError };
+}
+
+type ReplyState = ReturnType<typeof useReplyState>;
+
+function useRenderer(
+  { source, setSource, setSaving, setError }: ReplyState,
+  fileNameRef: RefObject<string>,
+) {
   const tick = useResizeTick();
   const { next, tracker } = useJobs();
   const { renderKey, requestedKeyRef, settle, rendering } = useRenderStatus(source, tick);
@@ -245,21 +249,26 @@ export function useTube() {
       setError,
       fileName: () => fileNameRef.current,
     }),
-    [settle],
+    [setSource, settle, setSaving, setError, fileNameRef],
   );
   const transportRef = useTransport(tracker, handlers);
-  const { canvasRef, displayWidthRef } = useScreenSync({
-    source,
-    renderKey,
-    requestedKeyRef,
-    next,
-    transportRef,
-  });
-
+  const screen = useScreenSync({ source, renderKey, requestedKeyRef, next, transportRef });
   const send = useCallback(
     (request: TubeRequest) => transportRef.current?.send(request),
     [transportRef],
   );
+  return { ...screen, next, send, rendering };
+}
+
+type Renderer = ReturnType<typeof useRenderer>;
+
+function useUpload(
+  { setSource, setSaving, setError }: ReplyState,
+  { next, send }: Renderer,
+  fileNameRef: RefObject<string>,
+) {
+  const [file, setFile] = useState<File | null>(null);
+  const originalUrl = useObjectUrl(file);
 
   const load = useCallback(
     (file: File) => {
@@ -268,7 +277,7 @@ export function useTube() {
       setError(null);
       send({ type: "load", job: next("reset"), file });
     },
-    [next, send],
+    [next, send, setError, fileNameRef],
   );
 
   const clear = useCallback(() => {
@@ -277,7 +286,17 @@ export function useTube() {
     setSource(null);
     setSaving(false);
     setError(null);
-  }, [next, send]);
+  }, [next, send, setSource, setSaving, setError]);
+
+  return { originalUrl, load, clear };
+}
+
+function useExport(
+  { source, setSaving, setError }: ReplyState,
+  { next, send, displayWidthRef }: Renderer,
+) {
+  const formats = useFormats();
+  const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
 
   const save = useCallback(
     (format: ImageType) => {
@@ -292,22 +311,28 @@ export function useTube() {
         format,
       });
     },
-    [source, next, send, displayWidthRef, resolution],
+    [source, next, send, displayWidthRef, resolution, setSaving, setError],
   );
 
+  return { formats, resolution, setResolution, save };
+}
+
+export function useTube() {
+  const fileNameRef = useRef("image");
+  const state = useReplyState();
+  const renderer = useRenderer(state, fileNameRef);
+  const upload = useUpload(state, renderer, fileNameRef);
+  const output = useExport(state, renderer);
+  const { source, saving, error } = state;
+
   return {
-    canvasRef,
+    ...upload,
+    ...output,
+    canvasRef: renderer.canvasRef,
     loaded: source !== null,
     large: source !== null && isLargeImage(source.width, source.height),
-    load,
-    clear,
-    save,
     saving,
-    rendering,
+    rendering: renderer.rendering,
     error,
-    formats,
-    resolution,
-    setResolution,
-    originalUrl,
   };
 }

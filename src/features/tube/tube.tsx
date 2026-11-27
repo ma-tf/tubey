@@ -224,11 +224,7 @@ const errorMessages: Record<TubeError, string> = {
   crashed: "The renderer stopped. Reload the page to try again.",
 };
 
-export function TubeAlert({
-  error,
-  className,
-  ...props
-}: ComponentProps<"p"> & { error: TubeError }) {
+function TubeAlert({ error, className, ...props }: ComponentProps<"p"> & { error: TubeError }) {
   return (
     <p role="alert" className={cn("text-sm text-destructive", className)} {...props}>
       {errorMessages[error]}

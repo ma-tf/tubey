@@ -10,7 +10,7 @@ export type Codec = {
 
 export type Codecs = Partial<Record<ImageType, () => Promise<Codec>>>;
 
-export const CODECS: Codecs = {
+const CODECS: Codecs = {
   "image/avif": async () => {
     const { default: encode, init } = await import("@jsquash/avif/encode");
     return { encode: (pixels) => encode(pixels, { quality: 75, speed: 8 }), reset: () => init() };
