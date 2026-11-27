@@ -1,5 +1,5 @@
 import type { MotionStyle, MotionValue, SpringOptions } from "motion/react";
-import type { KeyboardEvent, MouseEvent, ReactNode, TouchEvent } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import { cn } from "cn";
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
@@ -48,14 +48,11 @@ function ImageComparison({
   const motionSliderPosition = useSpring(motionValue, springOptions ?? DEFAULT_SPRING_OPTIONS);
   const [sliderPosition, setSliderPosition] = useState(50);
 
-  const handleDrag = (event: MouseEvent | TouchEvent) => {
+  const handleDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (!isDragging && !enableHover) return;
 
-    const point = "touches" in event ? event.touches[0] : event;
-    if (!point) return;
-
-    const containerRect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const x = point.clientX - containerRect.left;
+    const containerRect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - containerRect.left;
 
     move((x / containerRect.width) * 100);
   };
@@ -76,13 +73,13 @@ function ImageComparison({
           enableHover && "cursor-ew-resize",
           className,
         )}
-        onMouseMove={handleDrag}
-        onMouseDown={() => !enableHover && setIsDragging(true)}
-        onMouseUp={() => !enableHover && setIsDragging(false)}
-        onMouseLeave={() => !enableHover && setIsDragging(false)}
-        onTouchMove={handleDrag}
-        onTouchStart={() => !enableHover && setIsDragging(true)}
-        onTouchEnd={() => !enableHover && setIsDragging(false)}
+        onPointerMove={handleDrag}
+        onPointerDown={(event) => {
+          if (enableHover || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setIsDragging(true);
+        }}
+        onLostPointerCapture={() => setIsDragging(false)}
       >
         {children}
       </div>

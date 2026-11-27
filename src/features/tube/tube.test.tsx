@@ -175,6 +175,34 @@ describe("TubeScreen", () => {
     ).not.toBeNull();
   });
 
+  it("keeps dragging the slider after the pointer leaves the image", () => {
+    screen(false);
+    const slider = container.querySelector("[role=slider]");
+    const area = slider?.parentElement;
+    if (!area) throw new Error("expected the comparison");
+    const capture = vi.fn();
+    area.setPointerCapture = capture;
+    area.getBoundingClientRect = () => ({ left: 100, width: 200 }) as DOMRect;
+    const pointer = (type: string, clientX: number) =>
+      act(() => {
+        area.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, button: 0, pointerId: 7, clientX }),
+        );
+      });
+    const value = () => slider?.getAttribute("aria-valuenow");
+
+    pointer("pointerdown", 200);
+    expect(capture).toHaveBeenCalledWith(7);
+    pointer("pointerout", 900);
+    pointer("pointermove", 900);
+    expect(value()).toBe("100");
+    pointer("pointermove", 150);
+    expect(value()).toBe("25");
+    pointer("lostpointercapture", 150);
+    pointer("pointermove", 250);
+    expect(value()).toBe("25");
+  });
+
   it("moves the comparison slider from the keyboard", () => {
     screen(false);
     const slider = container.querySelector("[role=slider]");
