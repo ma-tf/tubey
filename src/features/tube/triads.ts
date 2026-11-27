@@ -1,13 +1,13 @@
-import type { TriadGl } from "@features/crt/gl";
-import type { TriadGrid } from "@features/crt/layout";
-import type { Placement, Projector } from "@features/crt/project";
-import type { Canvas2D, CreateSurface, Surface } from "@features/crt/surface";
+import type { TriadGl } from "@features/tube/gl";
+import type { TriadGrid } from "@features/tube/layout";
+import type { Placement, Projector } from "@features/tube/project";
+import type { Canvas2D, CreateSurface, Surface } from "@features/tube/surface";
 
 import grainUrl from "@assets/grain.avif";
-import { glowBlur, glowPass } from "@features/crt/glow";
-import { sampleIndex, tone, triadCentre, triadGrid } from "@features/crt/layout";
-import { crtProjector } from "@features/crt/project";
-import { context2d, nextTask } from "@features/crt/surface";
+import { glowBlur, glowPass } from "@features/tube/glow";
+import { sampleIndex, tone, triadCentre, triadGrid } from "@features/tube/layout";
+import { tubeProjector } from "@features/tube/project";
+import { context2d, nextTask } from "@features/tube/surface";
 
 export const GRAIN_SRC = new URL(grainUrl, import.meta.url).href;
 
@@ -165,7 +165,7 @@ async function paintCanvas(
   const painter = {
     context,
     placement: { x: 0, y: 0, scale: 1 },
-    project: crtProjector(grid.width, grid.height),
+    project: tubeProjector(grid.width, grid.height),
   };
   const painted = await paintRows(painter, input, grid, options.isStale);
   context.globalCompositeOperation = "source-over";

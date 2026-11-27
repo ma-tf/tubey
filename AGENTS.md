@@ -1,8 +1,8 @@
 # Agents
 
-Tubey is a standalone React single-page app that shows an image through a
-cathode-ray screen. It uses Vite+ (`vp`) for tooling and Tailwind CSS v4 for
-styles.
+Tubey is a standalone React single-page app that gives an image a custom
+post-processing effect. It uses Vite+ (`vp`) for tooling and Tailwind CSS v4
+for styles.
 
 ## Commands
 
@@ -18,8 +18,8 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 
 ## Layout
 
-- `src/features/crt/` — the CRT feature: components, hook, renderer, WebGL2
-  shader and the worker (`crt.worker.ts`)
+- `src/features/tube/` — the effect: components, hook, renderer, WebGL2
+  shader and the worker (`tube.worker.ts`)
 - `src/components/ui/` — shadcn components (`button`, `card`, `empty`)
 - `src/styles/global.css` — Tailwind entry and theme tokens
 - `src/assets/grain.avif` — grain texture, imported so Vite hashes it

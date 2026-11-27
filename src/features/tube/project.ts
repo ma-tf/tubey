@@ -55,14 +55,14 @@ function tiltMatrix(tilt: Tilt): Matrix {
   ].reduce(multiply, IDENTITY);
 }
 
-function crtMatrix(width: number): Matrix {
+function tubeMatrix(width: number): Matrix {
   return tiltMatrix({ perspective: width * 1.5, rotateX: 1.5, rotateY: -4, scale: 1.06 });
 }
 
 export type Homography = readonly number[];
 
-export function crtHomography(width: number): Homography {
-  const matrix = crtMatrix(width);
+export function tubeHomography(width: number): Homography {
+  const matrix = tubeMatrix(width);
   return [0, 1, 3].flatMap((row) => [0, 1, 3].map((column) => at(matrix, row, column)));
 }
 
@@ -93,8 +93,8 @@ export function applyHomography(h: Homography, x: number, y: number, out: Placem
   out.scale = 1 / w;
 }
 
-export function crtProjector(width: number, height: number): Projector {
-  const homography = crtHomography(width);
+export function tubeProjector(width: number, height: number): Projector {
+  const homography = tubeHomography(width);
   const centreX = width / 2;
   const centreY = height / 2;
   return (x, y, out) => {

@@ -1,15 +1,15 @@
-import type { CrtReply, CrtRequest } from "@features/crt/protocol";
+import type { TubeReply, TubeRequest } from "@features/tube/protocol";
 
-import { isCrtReply } from "@features/crt/protocol";
-import { createCrtRenderer } from "@features/crt/renderer";
-import { documentSurface } from "@features/crt/surface";
+import { isTubeReply } from "@features/tube/protocol";
+import { createTubeRenderer } from "@features/tube/renderer";
+import { documentSurface } from "@features/tube/surface";
 
-type Listener = (reply: CrtReply) => void;
+type Listener = (reply: TubeReply) => void;
 
 type CrashListener = () => void;
 
 export type Transport = {
-  send: (request: CrtRequest) => void;
+  send: (request: TubeRequest) => void;
   attach: (canvas: HTMLCanvasElement) => void;
   listen: (listener: Listener, onCrash: CrashListener) => void;
   dispose: () => void;
@@ -24,18 +24,18 @@ function supportsWorkerRendering(): boolean {
 }
 
 function workerTransport(): Transport {
-  const worker = new Worker(new URL("./crt.worker.ts", import.meta.url), {
+  const worker = new Worker(new URL("./tube.worker.ts", import.meta.url), {
     type: "module",
   });
   return {
     send: (request) => worker.postMessage(request),
     attach: (canvas) => {
       const offscreen = canvas.transferControlToOffscreen();
-      worker.postMessage({ type: "attach", canvas: offscreen } satisfies CrtRequest, [offscreen]);
+      worker.postMessage({ type: "attach", canvas: offscreen } satisfies TubeRequest, [offscreen]);
     },
     listen: (listener, onCrash) => {
       worker.addEventListener("message", (event: MessageEvent<unknown>) => {
-        if (isCrtReply(event.data)) listener(event.data);
+        if (isTubeReply(event.data)) listener(event.data);
       });
       worker.addEventListener("error", onCrash);
       worker.addEventListener("messageerror", onCrash);
@@ -46,7 +46,7 @@ function workerTransport(): Transport {
 
 function localTransport(): Transport {
   let listener: Listener | undefined;
-  const handle = createCrtRenderer((reply) => listener?.(reply), documentSurface);
+  const handle = createTubeRenderer((reply) => listener?.(reply), documentSurface);
   return {
     send: (request) => void handle(request),
     attach: (canvas) => void handle({ type: "attach", canvas }),

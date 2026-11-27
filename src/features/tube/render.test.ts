@@ -1,4 +1,4 @@
-import { displaySize, exportSize, flatWidth } from "@features/crt/render";
+import { displaySize, exportSize, flatWidth } from "@features/tube/render";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("exportSize", () => {

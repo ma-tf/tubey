@@ -1,6 +1,6 @@
-import type { Canvas2D } from "@features/crt/surface";
+import type { Canvas2D } from "@features/tube/surface";
 
-import { radians as toRadians } from "@features/crt/project";
+import { radians as toRadians } from "@features/tube/project";
 
 export type Box = { width: number; height: number };
 

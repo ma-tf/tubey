@@ -1,16 +1,16 @@
-import type { TriadGrid } from "@features/crt/layout";
-import type { Homography } from "@features/crt/project";
-import type { CreateSurface, Surface } from "@features/crt/surface";
+import type { TriadGrid } from "@features/tube/layout";
+import type { Homography } from "@features/tube/project";
+import type { CreateSurface, Surface } from "@features/tube/surface";
 
 import {
   BLUR_SHADER,
   COMPOSITE_SHADER,
   TRIAD_SHADER,
   VERTEX_SHADER,
-} from "@features/crt/gl-shaders";
-import { GLOW_ALPHA, GLOW_CONTRAST } from "@features/crt/glow";
-import { crtHomography, invertHomography } from "@features/crt/project";
-import { contextGl } from "@features/crt/surface";
+} from "@features/tube/gl-shaders";
+import { GLOW_ALPHA, GLOW_CONTRAST } from "@features/tube/glow";
+import { tubeHomography, invertHomography } from "@features/tube/project";
+import { contextGl } from "@features/tube/surface";
 
 type Gl = WebGL2RenderingContext;
 
@@ -132,7 +132,7 @@ function draw(gl: Gl, framebuffer: WebGLFramebuffer | null, width: number, heigh
 }
 
 function tiltUniforms(gl: Gl, use: WebGLProgram, width: number) {
-  const forward: Homography = crtHomography(width);
+  const forward: Homography = tubeHomography(width);
   gl.uniformMatrix3fv(gl.getUniformLocation(use, "forwardTilt"), true, new Float32Array(forward));
   gl.uniformMatrix3fv(
     gl.getUniformLocation(use, "inverseTilt"),

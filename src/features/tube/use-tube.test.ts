@@ -1,4 +1,4 @@
-import { baseName } from "@features/crt/use-crt";
+import { baseName } from "@features/tube/use-tube";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("baseName", () => {

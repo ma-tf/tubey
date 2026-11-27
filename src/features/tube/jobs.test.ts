@@ -1,4 +1,4 @@
-import { createJobTracker } from "@features/crt/jobs";
+import { createJobTracker } from "@features/tube/jobs";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("createJobTracker", () => {

@@ -1,4 +1,4 @@
-import { grainRect } from "@features/crt/triads";
+import { grainRect } from "@features/tube/triads";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("grainRect", () => {

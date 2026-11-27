@@ -1,11 +1,11 @@
 import {
   applyHomography,
-  crtHomography,
-  crtProjector,
+  tubeHomography,
+  tubeProjector,
   invertHomography,
   type Placement,
   type Projector,
-} from "@features/crt/project";
+} from "@features/tube/project";
 import { describe, expect, it } from "vite-plus/test";
 
 const place = (project: Projector, x: number, y: number): Placement => {
@@ -14,9 +14,9 @@ const place = (project: Projector, x: number, y: number): Placement => {
   return out;
 };
 
-describe("crtProjector", () => {
-  it("keeps the centre in place under the CRT tilt", () => {
-    const out = place(crtProjector(600, 400), 300, 200);
+describe("tubeProjector", () => {
+  it("keeps the centre in place under the tube tilt", () => {
+    const out = place(tubeProjector(600, 400), 300, 200);
 
     expect(out.x).toBeCloseTo(300);
     expect(out.y).toBeCloseTo(200);
@@ -24,7 +24,7 @@ describe("crtProjector", () => {
   });
 
   it("brings the right and bottom edges closer and pushes the left and top away", () => {
-    const project = crtProjector(600, 400);
+    const project = tubeProjector(600, 400);
     const topLeft = place(project, 0, 0);
     const topRight = place(project, 600, 0);
     const bottomLeft = place(project, 0, 400);
@@ -43,7 +43,7 @@ describe("crtProjector", () => {
 
 describe("homography", () => {
   it("maps points back to where they came from through its inverse", () => {
-    const forward = crtHomography(800);
+    const forward = tubeHomography(800);
     const inverse = invertHomography(forward);
     const there = { x: 0, y: 0, scale: 1 };
     const back = { x: 0, y: 0, scale: 1 };

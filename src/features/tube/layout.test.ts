@@ -1,4 +1,4 @@
-import { sampleIndex, tone, triadCentre, triadGrid } from "@features/crt/layout";
+import { sampleIndex, tone, triadCentre, triadGrid } from "@features/tube/layout";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("tone", () => {

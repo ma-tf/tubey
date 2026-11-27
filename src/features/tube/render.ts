@@ -1,10 +1,10 @@
-import type { TriadGl } from "@features/crt/gl";
-import type { CreateSurface, Surface } from "@features/crt/surface";
+import type { TriadGl } from "@features/tube/gl";
+import type { CreateSurface, Surface } from "@features/tube/surface";
 
-import { applyEffects } from "@features/crt/effects";
-import { SOURCE_CELL } from "@features/crt/layout";
-import { context2d } from "@features/crt/surface";
-import { paintTriads } from "@features/crt/triads";
+import { applyEffects } from "@features/tube/effects";
+import { SOURCE_CELL } from "@features/tube/layout";
+import { context2d } from "@features/tube/surface";
+import { paintTriads } from "@features/tube/triads";
 
 const COMPOSITION_SCALE = 3;
 const EXPORT_MAX_SIDE = 6000;
@@ -27,7 +27,7 @@ export function flatWidth(outputWidth: number, compositionWidth: number, cell: n
   return Math.max(outputWidth, Math.round(resolved));
 }
 
-export async function renderCrt(target: Surface, input: RenderInput): Promise<boolean> {
+export async function renderTube(target: Surface, input: RenderInput): Promise<boolean> {
   const width = input.source.width * COMPOSITION_SCALE;
   const height = input.source.height * COMPOSITION_SCALE;
   const flat = input.createSurface(1, 1);

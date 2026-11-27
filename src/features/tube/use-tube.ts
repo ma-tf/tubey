@@ -1,12 +1,12 @@
-import type { JobKind, JobTracker } from "@features/crt/jobs";
-import type { CrtReply, CrtRequest, RenderSize } from "@features/crt/protocol";
-import type { Transport } from "@features/crt/transport";
+import type { JobKind, JobTracker } from "@features/tube/jobs";
+import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
+import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
-import { createJobTracker } from "@features/crt/jobs";
-import { replyKind } from "@features/crt/protocol";
-import { displaySize, exportSize } from "@features/crt/render";
-import { createTransport } from "@features/crt/transport";
+import { createJobTracker } from "@features/tube/jobs";
+import { replyKind } from "@features/tube/protocol";
+import { displaySize, exportSize } from "@features/tube/render";
+import { createTransport } from "@features/tube/transport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
@@ -37,7 +37,7 @@ function downloadBlob(blob: Blob, name: string) {
 }
 
 function availableSpace(canvas: HTMLCanvasElement) {
-  const frame = canvas.closest("[data-slot=crt]");
+  const frame = canvas.closest("[data-slot=tube]");
   const canvasBox = canvas.getBoundingClientRect();
   const below = frame ? frame.getBoundingClientRect().bottom - canvasBox.bottom : 0;
   return {
@@ -93,13 +93,13 @@ type ReplyHandlers = {
   setSource: (source: LoadedSource) => void;
   settleRender: () => void;
   setSaving: (saving: boolean) => void;
-  setError: (error: CrtError | null) => void;
+  setError: (error: TubeError | null) => void;
   fileName: () => string;
 };
 
-export type CrtError = "screen" | "export" | "crashed";
+export type TubeError = "screen" | "export" | "crashed";
 
-function applyReply(reply: CrtReply, handlers: ReplyHandlers) {
+function applyReply(reply: TubeReply, handlers: ReplyHandlers) {
   switch (reply.type) {
     case "loaded":
       handlers.setSource({ width: reply.width, height: reply.height, job: reply.job });
@@ -109,7 +109,7 @@ function applyReply(reply: CrtReply, handlers: ReplyHandlers) {
       return;
     case "exported":
       handlers.setSaving(false);
-      downloadBlob(reply.blob, `${handlers.fileName()}-crt.png`);
+      downloadBlob(reply.blob, `${handlers.fileName()}-tube.png`);
       return;
     case "failed":
       if (reply.kind === "screen") handlers.settleRender();
@@ -192,11 +192,11 @@ function useScreenSync({ source, renderKey, requestedKeyRef, next, transportRef 
   return { canvasRef, displayWidthRef };
 }
 
-export function useCrt() {
+export function useTube() {
   const fileNameRef = useRef("image");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<CrtError | null>(null);
+  const [error, setError] = useState<TubeError | null>(null);
   const tick = useResizeTick();
   const { next, tracker } = useJobs();
   const { renderKey, requestedKeyRef, settle, rendering } = useRenderStatus(source, tick);
@@ -220,7 +220,7 @@ export function useCrt() {
   });
 
   const send = useCallback(
-    (request: CrtRequest) => transportRef.current?.send(request),
+    (request: TubeRequest) => transportRef.current?.send(request),
     [transportRef],
   );
 

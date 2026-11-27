@@ -1,6 +1,6 @@
-import type { Surface } from "@features/crt/surface";
+import type { Surface } from "@features/tube/surface";
 
-import { blurTaps, createTriadGl, fitsLimits } from "@features/crt/gl";
+import { blurTaps, createTriadGl, fitsLimits } from "@features/tube/gl";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 describe("fitsLimits", () => {

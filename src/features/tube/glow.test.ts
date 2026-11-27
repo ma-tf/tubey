@@ -1,6 +1,6 @@
-import type { Canvas2D } from "@features/crt/surface";
+import type { Canvas2D } from "@features/tube/surface";
 
-import { contrastPixels, softGlowSize, supportsFilter } from "@features/crt/glow";
+import { contrastPixels, softGlowSize, supportsFilter } from "@features/tube/glow";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("supportsFilter", () => {

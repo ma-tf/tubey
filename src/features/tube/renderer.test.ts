@@ -1,8 +1,8 @@
-import type { CrtReply } from "@features/crt/protocol";
-import type { RenderInput } from "@features/crt/render";
-import type { Surface } from "@features/crt/surface";
+import type { TubeReply } from "@features/tube/protocol";
+import type { RenderInput } from "@features/tube/render";
+import type { Surface } from "@features/tube/surface";
 
-import { createRenderer } from "@features/crt/renderer";
+import { createRenderer } from "@features/tube/renderer";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const size = { width: 30, height: 20, unit: 1 };
@@ -21,7 +21,7 @@ function deferred() {
 }
 
 function setup(render = vi.fn(async (_target: Surface, _input: RenderInput) => true)) {
-  const replies: CrtReply[] = [];
+  const replies: TubeReply[] = [];
   const blob = new Blob(["png"]);
   const handle = createRenderer({
     post: (reply) => replies.push(reply),
@@ -83,7 +83,7 @@ describe("createRenderer", () => {
   it("drops a decode that a newer file overtakes and closes it", async () => {
     const closed: number[] = [];
     const gate = deferred();
-    const replies: CrtReply[] = [];
+    const replies: TubeReply[] = [];
     const handle = createRenderer({
       post: (reply) => replies.push(reply),
       createSurface: surface,
@@ -215,7 +215,7 @@ describe("createRenderer", () => {
   });
 
   it("reports an export whose PNG cannot be encoded", async () => {
-    const replies: CrtReply[] = [];
+    const replies: TubeReply[] = [];
     const handle = createRenderer({
       post: (reply) => replies.push(reply),
       createSurface: surface,

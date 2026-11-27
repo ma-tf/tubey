@@ -1,6 +1,6 @@
-import type { Canvas2D, CreateSurface, Surface } from "@features/crt/surface";
+import type { Canvas2D, CreateSurface, Surface } from "@features/tube/surface";
 
-import { context2d } from "@features/crt/surface";
+import { context2d } from "@features/tube/surface";
 
 export const GLOW_CONTRAST = 1.9;
 export const GLOW_ALPHA = 0.9;

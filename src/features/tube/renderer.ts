@@ -1,17 +1,17 @@
-import type { TriadGl } from "@features/crt/gl";
-import type { JobKind } from "@features/crt/jobs";
-import type { CrtReply, CrtRequest, RenderSize } from "@features/crt/protocol";
-import type { RenderInput } from "@features/crt/render";
-import type { CreateSurface, Surface } from "@features/crt/surface";
+import type { TriadGl } from "@features/tube/gl";
+import type { JobKind } from "@features/tube/jobs";
+import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
+import type { RenderInput } from "@features/tube/render";
+import type { CreateSurface, Surface } from "@features/tube/surface";
 
-import { createTriadGl } from "@features/crt/gl";
-import { createJobTracker } from "@features/crt/jobs";
-import { renderCrt } from "@features/crt/render";
-import { decodeFile, loadBitmap, surfaceToBlob } from "@features/crt/surface";
-import { GRAIN_SRC } from "@features/crt/triads";
+import { createTriadGl } from "@features/tube/gl";
+import { createJobTracker } from "@features/tube/jobs";
+import { renderTube } from "@features/tube/render";
+import { decodeFile, loadBitmap, surfaceToBlob } from "@features/tube/surface";
+import { GRAIN_SRC } from "@features/tube/triads";
 
 export type RendererDeps = {
-  post: (reply: CrtReply) => void;
+  post: (reply: TubeReply) => void;
   createSurface: CreateSurface;
   decode: (file: Blob) => Promise<ImageBitmap>;
   grain: () => Promise<ImageBitmap | undefined>;
@@ -26,7 +26,7 @@ function failure(error: unknown): string {
 
 export function createRenderer(deps: RendererDeps) {
   const jobs = createJobTracker();
-  const render = deps.render ?? renderCrt;
+  const render = deps.render ?? renderTube;
   const toBlob = deps.toBlob ?? surfaceToBlob;
   let grain: Promise<ImageBitmap | undefined> | undefined;
   const grainFor = () => (grain ??= deps.grain());
@@ -93,7 +93,7 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
-  return (request: CrtRequest): Promise<void> => {
+  return (request: TubeRequest): Promise<void> => {
     switch (request.type) {
       case "attach":
         canvas = request.canvas;
@@ -110,7 +110,7 @@ export function createRenderer(deps: RendererDeps) {
   };
 }
 
-export function createCrtRenderer(post: RendererDeps["post"], createSurface: CreateSurface) {
+export function createTubeRenderer(post: RendererDeps["post"], createSurface: CreateSurface) {
   return createRenderer({
     post,
     createSurface,

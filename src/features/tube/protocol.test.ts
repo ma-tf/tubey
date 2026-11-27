@@ -1,21 +1,21 @@
-import { isCrtReply, replyKind } from "@features/crt/protocol";
+import { isTubeReply, replyKind } from "@features/tube/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
 const blob = new Blob(["png"], { type: "image/png" });
 
-describe("isCrtReply", () => {
+describe("isTubeReply", () => {
   it("accepts the worker's replies", () => {
-    expect(isCrtReply({ type: "loaded", job: 1, width: 2, height: 3 })).toBe(true);
-    expect(isCrtReply({ type: "rendered", job: 1 })).toBe(true);
-    expect(isCrtReply({ type: "exported", job: 1, blob })).toBe(true);
-    expect(isCrtReply({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe(true);
+    expect(isTubeReply({ type: "loaded", job: 1, width: 2, height: 3 })).toBe(true);
+    expect(isTubeReply({ type: "rendered", job: 1 })).toBe(true);
+    expect(isTubeReply({ type: "exported", job: 1, blob })).toBe(true);
+    expect(isTubeReply({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe(true);
   });
 
   it("rejects anything else", () => {
-    expect(isCrtReply(null)).toBe(false);
-    expect(isCrtReply("rendered")).toBe(false);
-    expect(isCrtReply({ type: "render", job: 1 })).toBe(false);
-    expect(isCrtReply({ type: "rendered" })).toBe(false);
+    expect(isTubeReply(null)).toBe(false);
+    expect(isTubeReply("rendered")).toBe(false);
+    expect(isTubeReply({ type: "render", job: 1 })).toBe(false);
+    expect(isTubeReply({ type: "rendered" })).toBe(false);
   });
 });
 

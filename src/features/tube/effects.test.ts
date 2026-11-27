@@ -1,4 +1,4 @@
-import { gradientLine } from "@features/crt/effects";
+import { gradientLine } from "@features/tube/effects";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("gradientLine", () => {

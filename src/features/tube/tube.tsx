@@ -10,7 +10,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@components/ui/empty";
-import { useCrt, type CrtError } from "@features/crt/use-crt";
+import { useTube, type TubeError } from "@features/tube/use-tube";
 import { UploadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useRef, useState } from "react";
@@ -19,25 +19,25 @@ function isImage(file: File | null | undefined): file is File {
   return Boolean(file?.type.startsWith("image/"));
 }
 
-export function CrtHeader({ className, ...props }: ComponentProps<"header">) {
+export function TubeHeader({ className, ...props }: ComponentProps<"header">) {
   return <header className={cn("flex flex-col gap-2", className)} {...props} />;
 }
 
-export function CrtTitle({ className, ...props }: ComponentProps<"h1">) {
+export function TubeTitle({ className, ...props }: ComponentProps<"h1">) {
   return (
     <h1 className={cn("text-2xl font-semibold tracking-wider uppercase", className)} {...props} />
   );
 }
 
-export function CrtDescription({ className, ...props }: ComponentProps<"p">) {
+export function TubeDescription({ className, ...props }: ComponentProps<"p">) {
   return <p className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
-export function CrtContent({ className, ...props }: ComponentProps<"div">) {
+export function TubeContent({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex flex-col gap-6", className)} {...props} />;
 }
 
-export function CrtUpload({
+export function TubeUpload({
   onFile,
   className,
   ...props
@@ -94,7 +94,7 @@ export function CrtUpload({
   );
 }
 
-export function CrtScreen({
+export function TubeScreen({
   canvasRef,
   rendering,
   saving,
@@ -116,7 +116,7 @@ export function CrtScreen({
           <canvas
             ref={canvasRef}
             role="img"
-            aria-label="CRT rendering of the uploaded image"
+            aria-label="Post-processed version of the uploaded image"
             className="block"
           />
         </div>
@@ -135,10 +135,10 @@ export function CrtScreen({
   );
 }
 
-export function Crt({ className, ...props }: ComponentProps<"main">) {
+export function Tube({ className, ...props }: ComponentProps<"main">) {
   return (
     <main
-      data-slot="crt"
+      data-slot="tube"
       className={cn(
         "mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 md:px-8 md:py-12",
         className,
@@ -148,17 +148,17 @@ export function Crt({ className, ...props }: ComponentProps<"main">) {
   );
 }
 
-const errorMessages: Record<CrtError, string> = {
+const errorMessages: Record<TubeError, string> = {
   screen: "That image couldn’t be shown. Try a PNG, JPEG or WebP file.",
   export: "The PNG couldn’t be saved. Try again.",
   crashed: "The renderer stopped. Reload the page to try again.",
 };
 
-export function CrtAlert({
+export function TubeAlert({
   error,
   className,
   ...props
-}: ComponentProps<"p"> & { error: CrtError }) {
+}: ComponentProps<"p"> & { error: TubeError }) {
   return (
     <p role="alert" className={cn("text-sm text-destructive", className)} {...props}>
       {errorMessages[error]}
@@ -166,13 +166,13 @@ export function CrtAlert({
   );
 }
 
-export function CrtWorkbench() {
-  const { canvasRef, loaded, load, clear, save, saving, rendering, error } = useCrt();
+export function TubeWorkbench() {
+  const { canvasRef, loaded, load, clear, save, saving, rendering, error } = useTube();
 
   return (
     <>
       {loaded ? (
-        <CrtScreen
+        <TubeScreen
           canvasRef={canvasRef}
           rendering={rendering}
           saving={saving}
@@ -180,9 +180,9 @@ export function CrtWorkbench() {
           onClear={clear}
         />
       ) : (
-        <CrtUpload onFile={load} />
+        <TubeUpload onFile={load} />
       )}
-      {error && <CrtAlert error={error} />}
+      {error && <TubeAlert error={error} />}
     </>
   );
 }

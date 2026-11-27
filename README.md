@@ -1,9 +1,8 @@
 # Tubey
 
-Shows an image through a cathode-ray screen, as broadcast phosphor dots on
-tilted glass, and saves the result as a PNG. Rendering runs in a Web Worker on
-an `OffscreenCanvas` with a WebGL2 shader, and falls back to the main thread
-when the browser lacks either.
+Gives an image a custom post-processing effect and saves the result.
+Rendering runs in a Web Worker on an `OffscreenCanvas` with a WebGL2 shader, and
+falls back to the main thread when the browser lacks either.
 
 ## Getting started
 

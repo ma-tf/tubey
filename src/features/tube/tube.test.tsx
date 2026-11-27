@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import type { ReactNode } from "react";
 
-import { CrtScreen, CrtUpload } from "@features/crt/crt";
+import { TubeScreen, TubeUpload } from "@features/tube/tube";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -23,12 +23,12 @@ function render(node: ReactNode) {
 }
 
 function mount(onFile: (file: File) => void) {
-  render(<CrtUpload onFile={onFile} />);
+  render(<TubeUpload onFile={onFile} />);
 }
 
 function screen(saving: boolean, rendering = false) {
   render(
-    <CrtScreen
+    <TubeScreen
       canvasRef={createRef()}
       rendering={rendering}
       saving={saving}
@@ -73,7 +73,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("CrtUpload", () => {
+describe("TubeUpload", () => {
   it("shows the upload prompt", () => {
     mount(() => {});
 
@@ -119,7 +119,7 @@ describe("CrtUpload", () => {
   });
 });
 
-describe("CrtScreen", () => {
+describe("TubeScreen", () => {
   it("draws into a single canvas", () => {
     screen(false);
 
