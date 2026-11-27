@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "overrides": [
+    {
+      "files": ["scripts/linter-rules/**", "src/components/ui/**"],
+      "rules": { "unused-exports": "off" }
+    }
+  ],
+  "health": {
+    "ignore": ["scripts/linter-rules/**", "src/components/ui/**"]
+  },
+  "duplicates": {
+    "ignore": ["scripts/linter-rules/**", "src/components/ui/**"]
+  }
+}
