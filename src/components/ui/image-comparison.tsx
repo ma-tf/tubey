@@ -1,15 +1,12 @@
-import type { MotionStyle, MotionValue, SpringOptions } from "motion/react";
-import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 import { cn } from "cn";
-import { motion, useMotionValue, useSpring, useTransform } from "motion/react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
 
 const ImageComparisonContext = createContext<
   | {
       sliderPosition: number;
       setSliderPosition: (pos: number) => void;
-      motionSliderPosition: MotionValue<number>;
     }
   | undefined
 >(undefined);
@@ -18,7 +15,6 @@ export type ImageComparisonProps = {
   children: ReactNode;
   className?: string;
   enableHover?: boolean;
-  springOptions?: SpringOptions;
 };
 
 const KEY_STEPS: Partial<Record<string, number>> = {
@@ -32,54 +28,49 @@ const KEY_STEPS: Partial<Record<string, number>> = {
 
 const clampPosition = (position: number) => Math.min(Math.max(position, 0), 100);
 
-const DEFAULT_SPRING_OPTIONS = {
-  bounce: 0,
-  duration: 0,
+const CLIP_PATHS = {
+  left: "[clip-path:inset(0_0_0_var(--position))]",
+  right: "[clip-path:inset(0_calc(100%_-_var(--position))_0_0)]",
 };
 
-function ImageComparison({
-  children,
-  className,
-  enableHover,
-  springOptions,
-}: ImageComparisonProps) {
-  const [isDragging, setIsDragging] = useState(false);
-  const motionValue = useMotionValue(50);
-  const motionSliderPosition = useSpring(motionValue, springOptions ?? DEFAULT_SPRING_OPTIONS);
+function ImageComparison({ children, className, enableHover }: ImageComparisonProps) {
+  const isDraggingRef = useRef(false);
   const [sliderPosition, setSliderPosition] = useState(50);
+  const slider = useMemo(
+    () => ({
+      sliderPosition,
+      setSliderPosition: (position: number) => setSliderPosition(clampPosition(position)),
+    }),
+    [sliderPosition],
+  );
 
   const handleDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (!isDragging && !enableHover) return;
+    if (!isDraggingRef.current && !enableHover) return;
 
     const containerRect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - containerRect.left;
 
-    move((x / containerRect.width) * 100);
-  };
-
-  const move = (position: number) => {
-    const percentage = clampPosition(position);
-    motionValue.set(percentage);
-    setSliderPosition(percentage);
+    slider.setSliderPosition((x / containerRect.width) * 100);
   };
 
   return (
-    <ImageComparisonContext.Provider
-      value={{ sliderPosition, setSliderPosition: move, motionSliderPosition }}
-    >
+    <ImageComparisonContext.Provider value={slider}>
       <div
         className={cn(
           "relative touch-pan-y overflow-hidden select-none",
           enableHover && "cursor-ew-resize",
           className,
         )}
+        style={{ "--position": `${sliderPosition}%` } as CSSProperties}
         onPointerMove={handleDrag}
         onPointerDown={(event) => {
           if (enableHover || event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          setIsDragging(true);
+          isDraggingRef.current = true;
         }}
-        onLostPointerCapture={() => setIsDragging(false)}
+        onLostPointerCapture={() => {
+          isDraggingRef.current = false;
+        }}
       >
         {children}
       </div>
@@ -97,27 +88,14 @@ const ImageComparisonImage = ({
   alt: string;
   src: string;
   position: "left" | "right";
-}) => {
-  const { motionSliderPosition } = useContext(ImageComparisonContext)!;
-  const leftClipPath = useTransform(motionSliderPosition, (value) => `inset(0 0 0 ${value}%)`);
-  const rightClipPath = useTransform(
-    motionSliderPosition,
-    (value) => `inset(0 ${100 - value}% 0 0)`,
-  );
-
-  return (
-    <motion.img
-      src={src}
-      alt={alt}
-      draggable={false}
-      className={cn(
-        "absolute inset-0 h-full w-full object-cover [clip-path:var(--clip)]",
-        className,
-      )}
-      style={{ "--clip": position === "left" ? leftClipPath : rightClipPath } as MotionStyle}
-    />
-  );
-};
+}) => (
+  <img
+    src={src}
+    alt={alt}
+    draggable={false}
+    className={cn("absolute inset-0 h-full w-full object-cover", CLIP_PATHS[position], className)}
+  />
+);
 
 const ImageComparisonSlider = ({
   className,
@@ -128,8 +106,7 @@ const ImageComparisonSlider = ({
   children?: ReactNode;
   label: string;
 }) => {
-  const { motionSliderPosition, sliderPosition, setSliderPosition } =
-    useContext(ImageComparisonContext)!;
+  const { sliderPosition, setSliderPosition } = useContext(ImageComparisonContext)!;
 
   const onKeyDown = (event: KeyboardEvent) => {
     const step = KEY_STEPS[event.key];
@@ -138,10 +115,8 @@ const ImageComparisonSlider = ({
     setSliderPosition(sliderPosition + step);
   };
 
-  const left = useTransform(motionSliderPosition, (value) => `${value}%`);
-
   return (
-    <motion.div
+    <div
       role="slider"
       tabIndex={0}
       aria-label={label}
@@ -153,11 +128,10 @@ const ImageComparisonSlider = ({
         "group absolute top-0 bottom-0 left-(--position) w-1 -translate-x-1/2 cursor-ew-resize bg-white shadow-md outline-none",
         className,
       )}
-      style={{ "--position": left } as MotionStyle}
     >
       <span className="absolute top-1/2 left-1/2 size-6 -translate-1/2 border-2 border-white bg-black/50 shadow-md group-focus-visible:ring-3 group-focus-visible:ring-ring" />
       {children}
-    </motion.div>
+    </div>
   );
 };
 
