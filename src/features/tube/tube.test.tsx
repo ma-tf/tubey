@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import type { ReactNode } from "react";
 
+import { EXAMPLE_GROUPS } from "@features/tube/examples";
+import { TubeGallery } from "@features/tube/gallery";
 import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { TubeScreen, TubeUpload } from "@features/tube/tube";
 import { act, createRef } from "react";
@@ -128,6 +130,59 @@ describe("TubeUpload", () => {
 
     expect(onFile).toHaveBeenCalledTimes(1);
     expect(onFile).toHaveBeenCalledWith(image);
+  });
+});
+
+describe("TubeGallery", () => {
+  it("shows described example images", () => {
+    render(<TubeGallery />);
+
+    const images = Array.from(container.querySelectorAll("img"));
+    expect(images).toHaveLength(9);
+    expect(images.every((img) => img.alt.length > 0 && img.loading === "lazy")).toBe(true);
+  });
+
+  it("loads the full-size pair only once an example is opened", () => {
+    render(<TubeGallery />);
+    const sources = () =>
+      Array.from(document.querySelectorAll("img"), (img) => img.getAttribute("src") ?? "");
+    const full = EXAMPLE_GROUPS.flatMap((group) => group.examples).flatMap((example) => [
+      example.result,
+      example.original,
+    ]);
+
+    expect(sources().filter((src) => full.includes(src))).toEqual([]);
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    const first = EXAMPLE_GROUPS[0]?.examples[0];
+    expect(sources().filter((src) => full.includes(src))).toEqual([first?.result, first?.original]);
+  });
+
+  it("groups three examples of each type", () => {
+    render(<TubeGallery />);
+
+    const groups = Array.from(container.querySelectorAll("h3"), (heading) => [
+      heading.textContent,
+      heading.parentElement?.querySelectorAll("li").length,
+    ]);
+    expect(groups).toEqual([
+      ["Photos", 3],
+      ["Drawings", 3],
+      ["3D", 3],
+    ]);
+  });
+
+  it("opens a comparison with the creator credited", () => {
+    render(<TubeGallery />);
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+
+    const dialog = document.querySelector("[role=dialog]");
+    expect(dialog?.querySelectorAll("img")).toHaveLength(2);
+    expect(dialog?.querySelector("[role=slider]")).not.toBeNull();
+    expect(dialog?.textContent).toContain("Cat portrait by Anton Petrov, CC0");
   });
 });
 

@@ -20,10 +20,11 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 
 - `src/features/tube/` — the effect: components, hook, renderer, WebGL2
   shader and the worker (`tube.worker.ts`)
-- `src/components/ui/` — UI components (`button`, `card`, `dropdown-menu`,
-  `empty`, `image-comparison`)
+- `src/components/ui/` — UI components (`button`, `card`, `dialog`,
+  `dropdown-menu`, `empty`, `image-comparison`)
 - `src/styles/global.css` — Tailwind entry and theme tokens
 - `src/assets/grain.avif` — grain texture, imported so Vite hashes it
+- `src/assets/examples/` — gallery images, with sources in `CREDITS.md`
 - `scripts/linter-rules/` — custom Oxlint rules
 
 Import through the path aliases (`@/`, `@assets/`, `@components/`,

@@ -25,6 +25,7 @@ import {
   ImageComparisonSlider,
 } from "@components/ui/image-comparison";
 import { FORMATS } from "@features/tube/formats";
+import { TubeGallery } from "@features/tube/gallery";
 import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { useTube, type TubeError } from "@features/tube/use-tube";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
@@ -269,6 +270,7 @@ export function TubeWorkbench() {
         <TubeUpload onFile={load} />
       )}
       {error && <TubeAlert error={error} />}
+      {!loaded && <TubeGallery />}
     </>
   );
 }
