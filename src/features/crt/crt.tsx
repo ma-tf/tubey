@@ -65,6 +65,9 @@ export function CrtUpload({
       variant="dropzone"
       data-dragging={dragging}
       className={className}
+      onClick={(event) => {
+        if (event.target !== inputRef.current) inputRef.current?.click();
+      }}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -84,9 +87,7 @@ export function CrtUpload({
         <EmptyDescription>Drop an image, or choose one</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button variant="outline" onClick={() => inputRef.current?.click()}>
-          Choose image
-        </Button>
+        <Button variant="outline">Choose image</Button>
         <input ref={inputRef} type="file" accept="image/*" hidden onChange={onChange} />
       </EmptyContent>
     </Empty>

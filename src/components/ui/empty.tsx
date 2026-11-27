@@ -10,7 +10,7 @@ const emptyVariants = cva(
       variant: {
         default: "",
         dropzone:
-          "border transition-colors data-[dragging=true]:border-primary data-[dragging=true]:bg-muted",
+          "cursor-pointer border transition-colors hover:bg-muted/50 data-[dragging=true]:border-primary data-[dragging=true]:bg-muted",
       },
     },
     defaultVariants: {

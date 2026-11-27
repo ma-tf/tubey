@@ -81,6 +81,21 @@ describe("CrtUpload", () => {
     expect(container.querySelector("input")?.getAttribute("accept")).toBe("image/*");
   });
 
+  it("opens the file picker once for a click anywhere in the drop zone", () => {
+    mount(() => {});
+    const input = container.querySelector("input");
+    if (!input) throw new Error("expected a file input");
+    const open = vi.spyOn(input, "click");
+
+    for (const selector of ["[data-slot=empty]", "[data-slot=empty-title]", "button"]) {
+      open.mockClear();
+      act(() => {
+        container.querySelector<HTMLElement>(selector)?.click();
+      });
+      expect(open).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("accepts a chosen image and ignores other files", () => {
     const onFile = vi.fn();
     mount(onFile);
