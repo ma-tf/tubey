@@ -7,9 +7,17 @@ import { context2d } from "@features/tube/surface";
 import { paintTriads } from "@features/tube/triads";
 
 const COMPOSITION_SCALE = 3;
-const EXPORT_MAX_SIDE = 6000;
 const MIN_CELL_PIXELS = 4;
 const MAX_FLAT_WIDTH = 4096;
+const LARGE_SIDE = 2000;
+
+export const RESOLUTIONS = [
+  { id: "original", label: "Original (3×)", scale: COMPOSITION_SCALE },
+  { id: "downsampled", label: "Downsampled (1×)", scale: 1 },
+  { id: "compact", label: "Compact (0.5×)", scale: 0.5 },
+] as const;
+
+export type Resolution = (typeof RESOLUTIONS)[number];
 
 export type RenderInput = {
   source: ImageBitmap;
@@ -52,12 +60,15 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   return true;
 }
 
-export function exportSize(naturalWidth: number, naturalHeight: number) {
-  const scale = Math.min(
-    COMPOSITION_SCALE,
-    EXPORT_MAX_SIDE / Math.max(naturalWidth, naturalHeight),
-  );
-  return { width: Math.round(naturalWidth * scale), height: Math.round(naturalHeight * scale) };
+export function exportSize(naturalWidth: number, naturalHeight: number, scale: number) {
+  return {
+    width: Math.max(1, Math.round(naturalWidth * scale)),
+    height: Math.max(1, Math.round(naturalHeight * scale)),
+  };
+}
+
+export function isLargeImage(naturalWidth: number, naturalHeight: number): boolean {
+  return Math.max(naturalWidth, naturalHeight) > LARGE_SIDE;
 }
 
 export function displaySize(

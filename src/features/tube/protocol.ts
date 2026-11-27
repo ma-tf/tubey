@@ -1,3 +1,4 @@
+import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { Surface } from "@features/tube/surface";
 
@@ -7,7 +8,7 @@ export type TubeRequest =
   | { type: "attach"; canvas: Surface }
   | { type: "load"; job: number; file: Blob }
   | { type: "render"; job: number; size: RenderSize }
-  | { type: "export"; job: number; size: RenderSize }
+  | { type: "export"; job: number; size: RenderSize; format: ImageType }
   | { type: "clear"; job: number };
 
 export type TubeReply =

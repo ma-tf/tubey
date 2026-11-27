@@ -1,13 +1,15 @@
+import type { ImageType } from "@features/tube/formats";
 import type { TriadGl } from "@features/tube/gl";
 import type { JobKind } from "@features/tube/jobs";
 import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 
+import { encodeImage } from "@features/tube/encoders";
 import { createTriadGl } from "@features/tube/gl";
 import { createJobTracker } from "@features/tube/jobs";
 import { renderTube } from "@features/tube/render";
-import { decodeFile, loadBitmap, surfaceToBlob } from "@features/tube/surface";
+import { decodeFile, loadBitmap } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
 
 export type RendererDeps = {
@@ -16,7 +18,7 @@ export type RendererDeps = {
   decode: (file: Blob) => Promise<ImageBitmap>;
   grain: () => Promise<ImageBitmap | undefined>;
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
-  toBlob?: (surface: Surface) => Promise<Blob | null>;
+  toBlob?: (surface: Surface, type: ImageType) => Promise<Blob | null>;
   createGl?: () => TriadGl | null;
 };
 
@@ -27,7 +29,7 @@ function failure(error: unknown): string {
 export function createRenderer(deps: RendererDeps) {
   const jobs = createJobTracker();
   const render = deps.render ?? renderTube;
-  const toBlob = deps.toBlob ?? surfaceToBlob;
+  const toBlob = deps.toBlob ?? encodeImage;
   let grain: Promise<ImageBitmap | undefined> | undefined;
   const grainFor = () => (grain ??= deps.grain());
   let canvas: Surface | undefined;
@@ -69,12 +71,12 @@ export function createRenderer(deps: RendererDeps) {
     deps.post({ type: "rendered", job });
   };
 
-  const renderExport = async (job: number, size: RenderSize) => {
+  const renderExport = async (job: number, size: RenderSize, format: ImageType) => {
     jobs.begin("export", job);
     const target = deps.createSurface(size.width, size.height);
     if (!(await draw("export", job, size, target))) throw new Error("The export did not render");
-    const blob = await toBlob(target);
-    if (!blob) throw new Error("The PNG could not be encoded");
+    const blob = await toBlob(target, format);
+    if (!blob) throw new Error("The image could not be encoded");
     if (jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
   };
 
@@ -103,7 +105,9 @@ export function createRenderer(deps: RendererDeps) {
       case "render":
         return run("screen", request.job, () => renderScreen(request.job, request.size));
       case "export":
-        return run("export", request.job, () => renderExport(request.job, request.size));
+        return run("export", request.job, () =>
+          renderExport(request.job, request.size, request.format),
+        );
       case "clear":
         return run("screen", request.job, () => clear(request.job));
     }

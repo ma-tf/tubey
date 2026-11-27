@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { ReactNode } from "react";
 
+import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { TubeScreen, TubeUpload } from "@features/tube/tube";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,13 +27,23 @@ function mount(onFile: (file: File) => void) {
   render(<TubeUpload onFile={onFile} />);
 }
 
-function screen(saving: boolean, rendering = false) {
+function screen(
+  saving: boolean,
+  rendering = false,
+  onSave: (format: string) => void = () => {},
+  large = false,
+  onResolutionChange: (resolution: Resolution) => void = () => {},
+) {
   render(
     <TubeScreen
       canvasRef={createRef()}
       rendering={rendering}
+      large={large}
       saving={saving}
-      onSave={() => {}}
+      formats={["image/png", "image/webp"]}
+      resolution={RESOLUTIONS[0]}
+      onResolutionChange={onResolutionChange}
+      onSave={onSave}
       onClear={() => {}}
     />,
   );
@@ -126,8 +137,58 @@ describe("TubeScreen", () => {
     expect(container.querySelectorAll("canvas")).toHaveLength(1);
   });
 
-  it("offers Save PNG and Clear", () => {
-    expect(screen(false)).toEqual(["Save PNG", "Clear"]);
+  it("warns under the preview only for a large image", () => {
+    screen(false);
+    expect(container.querySelector("[role=status]")).toBeNull();
+
+    screen(false, false, () => {}, true);
+    const warning = container.querySelector("[role=status]");
+    expect(warning?.textContent).toContain("large image");
+    expect(warning?.previousElementSibling?.querySelector("canvas")).not.toBeNull();
+  });
+
+  it("offers three output resolutions and reports the chosen one", () => {
+    const onResolutionChange = vi.fn();
+    screen(false, false, () => {}, false, onResolutionChange);
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+    expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([
+      ["Original (3×)", "true"],
+      ["Downsampled (1×)", "false"],
+      ["Compact (0.5×)", "false"],
+    ]);
+
+    act(() => items[2]?.click());
+    expect(onResolutionChange).toHaveBeenCalledWith(RESOLUTIONS[2]);
+  });
+
+  it("offers Save as and Clear", () => {
+    expect(screen(false)).toEqual(["Original (3×)", "Save as", "Clear"]);
+  });
+
+  it("lists every format, disables the unsupported ones and saves the chosen one", () => {
+    const onSave = vi.fn();
+    screen(false, false, onSave);
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    expect(items.map((item) => [item.textContent, item.hasAttribute("data-disabled")])).toEqual([
+      ["PNG", false],
+      ["JPEG (not supported)", true],
+      ["WebP", false],
+      ["AVIF (not supported)", true],
+      ["JXL (not supported)", true],
+    ]);
+
+    act(() => items[1]?.click());
+    expect(onSave).not.toHaveBeenCalled();
+    act(() => items[2]?.click());
+    expect(onSave).toHaveBeenCalledWith("image/webp");
   });
 
   it("marks the screen busy while it renders", () => {
@@ -138,6 +199,6 @@ describe("TubeScreen", () => {
   });
 
   it("labels the save button while saving", () => {
-    expect(screen(true)).toEqual(["Saving…", "Clear"]);
+    expect(screen(true)).toEqual(["Original (3×)", "Saving…", "Clear"]);
   });
 });

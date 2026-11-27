@@ -38,9 +38,16 @@ export const documentSurface: CreateSurface = (width, height) => {
   return canvas;
 };
 
-export function surfaceToBlob(surface: Surface): Promise<Blob | null> {
-  if (isOffscreen(surface)) return surface.convertToBlob({ type: "image/png" });
-  return new Promise((resolve) => surface.toBlob(resolve, "image/png"));
+const LOSSY_QUALITY = 0.95;
+
+function encodeSurface(surface: Surface, type: string): Promise<Blob | null> {
+  if (isOffscreen(surface)) return surface.convertToBlob({ type, quality: LOSSY_QUALITY });
+  return new Promise((resolve) => surface.toBlob(resolve, type, LOSSY_QUALITY));
+}
+
+export async function surfaceToBlob(surface: Surface, type: string): Promise<Blob | null> {
+  const blob = await encodeSurface(surface, type);
+  return blob?.type === type ? blob : null;
 }
 
 export async function loadBitmap(url: string): Promise<ImageBitmap | undefined> {

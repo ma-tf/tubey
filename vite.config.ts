@@ -19,6 +19,9 @@ export default defineConfig({
   worker: {
     format: "es",
   },
+  optimizeDeps: {
+    exclude: ["@jsquash/avif", "@jsquash/jxl"],
+  },
   fmt: {
     sortTailwindcss: {
       functions: ["cn"],

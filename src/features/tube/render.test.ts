@@ -1,14 +1,35 @@
-import { displaySize, exportSize, flatWidth } from "@features/tube/render";
+import {
+  displaySize,
+  exportSize,
+  flatWidth,
+  isLargeImage,
+  RESOLUTIONS,
+} from "@features/tube/render";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("exportSize", () => {
-  it("exports at three times the natural size", () => {
-    expect(exportSize(400, 300)).toEqual({ width: 1200, height: 900 });
+  it("offers three times, the same as and half the natural size", () => {
+    expect(RESOLUTIONS.map(({ scale }) => exportSize(400, 300, scale))).toEqual([
+      { width: 1200, height: 900 },
+      { width: 400, height: 300 },
+      { width: 200, height: 150 },
+    ]);
   });
 
-  it("caps the longest side at 6000px", () => {
-    expect(exportSize(4000, 3000)).toEqual({ width: 6000, height: 4500 });
-    expect(exportSize(1000, 3000)).toEqual({ width: 2000, height: 6000 });
+  it("does not cap large images", () => {
+    expect(exportSize(4000, 3000, 3)).toEqual({ width: 12000, height: 9000 });
+  });
+
+  it("rounds to whole pixels and never reaches zero", () => {
+    expect(exportSize(401, 1, 0.5)).toEqual({ width: 201, height: 1 });
+  });
+});
+
+describe("isLargeImage", () => {
+  it("flags images over 2000px on either side", () => {
+    expect(isLargeImage(2000, 2000)).toBe(false);
+    expect(isLargeImage(2001, 100)).toBe(true);
+    expect(isLargeImage(100, 2001)).toBe(true);
   });
 });
 
@@ -36,6 +57,12 @@ describe("displaySize", () => {
 });
 
 describe("flatWidth", () => {
+  it("never paints an export smaller than three times the original", () => {
+    for (const width of [480, 1920, 4000, 8000]) {
+      expect(flatWidth(width * 3, width * 3, 6)).toBe(width * 3);
+    }
+  });
+
   it("renders at the output size when its triads are already resolved", () => {
     expect(flatWidth(1056, 1200, 6)).toBe(1056);
     expect(flatWidth(700, 15600, 39)).toBe(1600);

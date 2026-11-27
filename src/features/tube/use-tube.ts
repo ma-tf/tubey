@@ -1,11 +1,19 @@
+import type { ImageType } from "@features/tube/formats";
 import type { JobKind, JobTracker } from "@features/tube/jobs";
 import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
+import { DEFAULT_TYPE, formatFor, supportedTypes } from "@features/tube/formats";
 import { createJobTracker } from "@features/tube/jobs";
 import { replyKind } from "@features/tube/protocol";
-import { displaySize, exportSize } from "@features/tube/render";
+import {
+  RESOLUTIONS,
+  displaySize,
+  exportSize,
+  isLargeImage,
+  type Resolution,
+} from "@features/tube/render";
 import { createTransport } from "@features/tube/transport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -109,7 +117,10 @@ function applyReply(reply: TubeReply, handlers: ReplyHandlers) {
       return;
     case "exported":
       handlers.setSaving(false);
-      downloadBlob(reply.blob, `${handlers.fileName()}-tube.png`);
+      downloadBlob(
+        reply.blob,
+        `${handlers.fileName()}-tube.${formatFor(reply.blob.type).extension}`,
+      );
       return;
     case "failed":
       if (reply.kind === "screen") handlers.settleRender();
@@ -192,7 +203,17 @@ function useScreenSync({ source, renderKey, requestedKeyRef, next, transportRef 
   return { canvasRef, displayWidthRef };
 }
 
+function useFormats() {
+  const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
+  useEffect(() => {
+    void supportedTypes().then(setFormats);
+  }, []);
+  return formats;
+}
+
 export function useTube() {
+  const formats = useFormats();
+  const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
   const fileNameRef = useRef("image");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
@@ -240,17 +261,34 @@ export function useTube() {
     setError(null);
   }, [next, send]);
 
-  const save = useCallback(() => {
-    if (!source) return;
-    const size = exportSize(source.width, source.height);
-    setSaving(true);
-    setError(null);
-    send({
-      type: "export",
-      job: next("export"),
-      size: { ...size, unit: size.width / displayWidthRef.current },
-    });
-  }, [source, next, send, displayWidthRef]);
+  const save = useCallback(
+    (format: ImageType) => {
+      if (!source) return;
+      const size = exportSize(source.width, source.height, resolution.scale);
+      setSaving(true);
+      setError(null);
+      send({
+        type: "export",
+        job: next("export"),
+        size: { ...size, unit: size.width / displayWidthRef.current },
+        format,
+      });
+    },
+    [source, next, send, displayWidthRef, resolution],
+  );
 
-  return { canvasRef, loaded: source !== null, load, clear, save, saving, rendering, error };
+  return {
+    canvasRef,
+    loaded: source !== null,
+    large: source !== null && isLargeImage(source.width, source.height),
+    load,
+    clear,
+    save,
+    saving,
+    rendering,
+    error,
+    formats,
+    resolution,
+    setResolution,
+  };
 }

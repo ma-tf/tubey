@@ -115,7 +115,7 @@ describe("createRenderer", () => {
     await handle({ type: "load", job: 1, file: file(4) });
 
     const screen = handle({ type: "render", job: 2, size });
-    const saved = handle({ type: "export", job: 3, size });
+    const saved = handle({ type: "export", job: 3, size, format: "image/png" });
     await handle({ type: "clear", job: 4 });
     gate.resolve();
     await Promise.all([screen, saved]);
@@ -129,7 +129,12 @@ describe("createRenderer", () => {
     await handle({ type: "attach", canvas });
     await handle({ type: "load", job: 1, file: file(4) });
 
-    await handle({ type: "export", job: 2, size: { width: 60, height: 40, unit: 2 } });
+    await handle({
+      type: "export",
+      job: 2,
+      size: { width: 60, height: 40, unit: 2 },
+      format: "image/png",
+    });
 
     expect(render.mock.calls[0]?.[0]).not.toBe(canvas);
     expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob });
@@ -152,7 +157,7 @@ describe("createRenderer", () => {
     await handle({ type: "load", job: 1, file: file(4) });
 
     await handle({ type: "render", job: 2, size });
-    await handle({ type: "export", job: 3, size });
+    await handle({ type: "export", job: 3, size, format: "image/png" });
 
     expect(createGl).toHaveBeenCalledTimes(1);
     expect(render.mock.calls.map(([, input]) => input.gl)).toEqual([gl, gl]);
@@ -185,7 +190,7 @@ describe("createRenderer", () => {
     await handle({ type: "attach", canvas: surface() });
     await handle({ type: "load", job: 1, file: file(4) });
 
-    await handle({ type: "export", job: 2, size });
+    await handle({ type: "export", job: 2, size, format: "image/png" });
 
     expect(replies.at(-1)).toEqual({
       type: "failed",
@@ -214,7 +219,7 @@ describe("createRenderer", () => {
     expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "screen" });
   });
 
-  it("reports an export whose PNG cannot be encoded", async () => {
+  it("reports an export whose image cannot be encoded", async () => {
     const replies: TubeReply[] = [];
     const handle = createRenderer({
       post: (reply) => replies.push(reply),
@@ -226,7 +231,7 @@ describe("createRenderer", () => {
     });
     await handle({ type: "load", job: 1, file: file(4) });
 
-    await handle({ type: "export", job: 2, size });
+    await handle({ type: "export", job: 2, size, format: "image/png" });
 
     expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "export" });
   });

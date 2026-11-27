@@ -1,7 +1,16 @@
+import type { ImageType } from "@features/tube/formats";
 import type { ChangeEvent, ComponentProps, DragEvent, RefObject } from "react";
 
 import { Button } from "@components/ui/button";
 import { Card, CardContent, CardFooter } from "@components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@components/ui/dropdown-menu";
 import {
   Empty,
   EmptyContent,
@@ -10,8 +19,10 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@components/ui/empty";
+import { FORMATS } from "@features/tube/formats";
+import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { useTube, type TubeError } from "@features/tube/use-tube";
-import { UploadSimpleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useRef, useState } from "react";
 
@@ -97,7 +108,11 @@ export function TubeUpload({
 export function TubeScreen({
   canvasRef,
   rendering,
+  large,
   saving,
+  formats,
+  resolution,
+  onResolutionChange,
   onSave,
   onClear,
   className,
@@ -105,8 +120,12 @@ export function TubeScreen({
 }: ComponentProps<typeof Card> & {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   rendering: boolean;
+  large: boolean;
   saving: boolean;
-  onSave: () => void;
+  formats: readonly ImageType[];
+  resolution: Resolution;
+  onResolutionChange: (resolution: Resolution) => void;
+  onSave: (format: ImageType) => void;
   onClear: () => void;
 }) {
   return (
@@ -120,12 +139,49 @@ export function TubeScreen({
             className="block"
           />
         </div>
+        {large && (
+          <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
+            This is a large image, so it can take a while to process and save.
+          </p>
+        )}
       </CardContent>
       <CardFooter>
-        <div className="flex w-full justify-end gap-2">
-          <Button variant="outline" disabled={saving} onClick={onSave}>
-            {saving ? "Saving…" : "Save PNG"}
-          </Button>
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" disabled={saving} />}>
+              {resolution.label}
+              <CaretDownIcon data-icon="inline-end" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent aria-label="Output resolution">
+              <DropdownMenuRadioGroup value={resolution.id}>
+                {RESOLUTIONS.map((option) => (
+                  <DropdownMenuRadioItem
+                    key={option.id}
+                    value={option.id}
+                    onClick={() => onResolutionChange(option)}
+                  >
+                    {option.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" disabled={saving} />}>
+              {saving ? "Saving…" : "Save as"}
+              <CaretDownIcon data-icon="inline-end" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {FORMATS.map(({ type, label }) => {
+                const supported = formats.includes(type);
+                return (
+                  <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
+                    {supported ? label : `${label} (not supported)`}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" onClick={onClear}>
             Clear
           </Button>
@@ -150,7 +206,7 @@ export function Tube({ className, ...props }: ComponentProps<"main">) {
 
 const errorMessages: Record<TubeError, string> = {
   screen: "That image couldn’t be shown. Try a PNG, JPEG or WebP file.",
-  export: "The PNG couldn’t be saved. Try again.",
+  export: "The image couldn’t be saved. Try again or choose another format.",
   crashed: "The renderer stopped. Reload the page to try again.",
 };
 
@@ -167,7 +223,19 @@ export function TubeAlert({
 }
 
 export function TubeWorkbench() {
-  const { canvasRef, loaded, load, clear, save, saving, rendering, error } = useTube();
+  const {
+    canvasRef,
+    loaded,
+    large,
+    load,
+    clear,
+    save,
+    saving,
+    rendering,
+    error,
+    formats,
+    ...output
+  } = useTube();
 
   return (
     <>
@@ -175,7 +243,11 @@ export function TubeWorkbench() {
         <TubeScreen
           canvasRef={canvasRef}
           rendering={rendering}
+          large={large}
           saving={saving}
+          formats={formats}
+          resolution={output.resolution}
+          onResolutionChange={output.setResolution}
           onSave={save}
           onClear={clear}
         />
