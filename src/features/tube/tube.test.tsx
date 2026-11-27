@@ -139,7 +139,11 @@ describe("TubeGallery", () => {
 
     const images = Array.from(container.querySelectorAll("img"));
     expect(images).toHaveLength(9);
-    expect(images.every((img) => img.alt.length > 0 && img.loading === "lazy")).toBe(true);
+    expect(images.every((img) => img.alt.length > 0)).toBe(true);
+    expect(images.map((img) => [img.loading, img.getAttribute("fetchpriority")])).toEqual([
+      ["eager", "high"],
+      ...Array.from({ length: 8 }, () => ["lazy", "auto"]),
+    ]);
   });
 
   it("loads the full-size pair only once an example is opened", () => {

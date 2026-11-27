@@ -16,7 +16,7 @@ import {
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
 import { cn } from "cn";
 
-function ExampleDialog({ example }: { example: Example }) {
+function ExampleDialog({ example, priority }: { example: Example; priority: boolean }) {
   const { title, subject, thumbnail, result, original, credit, source, licence, shareAlike } =
     example;
   return (
@@ -27,7 +27,8 @@ function ExampleDialog({ example }: { example: Example }) {
           alt={`${subject}, with the effect applied`}
           width={720}
           height={480}
-          loading="lazy"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           className="h-auto w-full"
         />
       </DialogTrigger>
@@ -72,13 +73,13 @@ export function TubeGallery({ className, ...props }: ComponentProps<"section">) 
       <h2 id="examples-title" className="text-lg font-medium tracking-tight">
         Examples
       </h2>
-      {EXAMPLE_GROUPS.map((group) => (
+      {EXAMPLE_GROUPS.map((group, groupIndex) => (
         <div key={group.name} className="flex flex-col gap-2">
           <h3 className="text-sm font-medium text-muted-foreground">{group.name}</h3>
           <ul className="grid gap-4 md:grid-cols-3">
-            {group.examples.map((example) => (
+            {group.examples.map((example, index) => (
               <li key={example.title}>
-                <ExampleDialog example={example} />
+                <ExampleDialog example={example} priority={groupIndex === 0 && index === 0} />
               </li>
             ))}
           </ul>
