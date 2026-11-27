@@ -5,8 +5,6 @@ tilted glass, and saves the result as a PNG. Rendering runs in a Web Worker on
 an `OffscreenCanvas` with a WebGL2 shader, and falls back to the main thread
 when the browser lacks either.
 
-Extracted from the CRT page on [m4t.tf](https://m4t.tf).
-
 ## Getting started
 
 Requires the [Vite+](https://viteplus.dev) `vp` CLI.
