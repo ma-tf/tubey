@@ -15,7 +15,7 @@ export type TubeReply =
   | { type: "loaded"; job: number; width: number; height: number }
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob }
-  | { type: "failed"; job: number; kind: JobKind; message: string };
+  | { type: "failed"; job: number; kind: JobKind; message: string; reason?: "size" };
 
 const REPLY_TYPES = new Set(["loaded", "rendered", "exported", "failed"]);
 

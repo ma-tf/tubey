@@ -6,6 +6,15 @@ import type { RefObject } from "react";
 
 import { DEFAULT_TYPE, formatFor, supportedTypes } from "@features/tube/formats";
 import { createJobTracker } from "@features/tube/jobs";
+import {
+  DEFAULT_MAX_SIDE,
+  detectMaxSide,
+  fits,
+  fittingResolution,
+  maxExportSize,
+  maxPixels,
+  type ExportLimits,
+} from "@features/tube/limits";
 import { replyKind } from "@features/tube/protocol";
 import {
   RESOLUTIONS,
@@ -105,7 +114,7 @@ type ReplyHandlers = {
   fileName: () => string;
 };
 
-export type TubeError = "screen" | "export" | "crashed";
+export type TubeError = "screen" | "export" | "size" | "crashed";
 
 function applyReply(reply: TubeReply, handlers: ReplyHandlers) {
   switch (reply.type) {
@@ -125,7 +134,7 @@ function applyReply(reply: TubeReply, handlers: ReplyHandlers) {
     case "failed":
       if (reply.kind === "screen") handlers.settleRender();
       else handlers.setSaving(false);
-      handlers.setError(reply.kind);
+      handlers.setError(reply.reason === "size" ? "size" : reply.kind);
   }
 }
 
@@ -211,6 +220,17 @@ function useFormats() {
   return formats;
 }
 
+function useLimits(): ExportLimits {
+  const [limits, setLimits] = useState<ExportLimits>(() => ({
+    maxSide: DEFAULT_MAX_SIDE,
+    maxPixels: maxPixels(),
+  }));
+  useEffect(() => {
+    setLimits({ maxSide: detectMaxSide(), maxPixels: maxPixels() });
+  }, []);
+  return limits;
+}
+
 function useObjectUrl(file: File | null) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -294,9 +314,18 @@ function useUpload(
 function useExport(
   { source, setSaving, setError }: ReplyState,
   { next, send, displayWidthRef }: Renderer,
+  maxExport: SourceSize | null,
 ) {
   const formats = useFormats();
   const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
+
+  useEffect(() => {
+    if (!source || !maxExport) return;
+    const size = exportSize(source.width, source.height, resolution.scale);
+    if (fits(size, maxExport)) return;
+    const fitting = fittingResolution(source.width, source.height, maxExport);
+    if (fitting) setResolution(fitting);
+  }, [source, maxExport, resolution]);
 
   const save = useCallback(
     (format: ImageType) => {
@@ -320,14 +349,21 @@ function useExport(
 export function useTube() {
   const fileNameRef = useRef("image");
   const state = useReplyState();
+  const limits = useLimits();
+  const { source, saving, error } = state;
+  const maxExport = useMemo(
+    () => (source ? maxExportSize(source.width, source.height, limits) : null),
+    [source, limits],
+  );
   const renderer = useRenderer(state, fileNameRef);
   const upload = useUpload(state, renderer, fileNameRef);
-  const output = useExport(state, renderer);
-  const { source, saving, error } = state;
+  const output = useExport(state, renderer, maxExport);
 
   return {
     ...upload,
     ...output,
+    source,
+    maxExport,
     canvasRef: renderer.canvasRef,
     loaded: source !== null,
     large: source !== null && isLargeImage(source.width, source.height),

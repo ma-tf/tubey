@@ -54,10 +54,15 @@ function scaledGlow(glow: Canvas2D, source: Surface, blur: number, createSurface
   glow.drawImage(small, 0, 0, source.width, source.height);
 }
 
-export function glowPass(target: Surface, pixelScale: number, createSurface: CreateSurface) {
-  const context = context2d(target);
+export function glowPass(
+  target: Surface,
+  pixelScale: number,
+  createSurface: CreateSurface,
+  readback = false,
+) {
+  const context = context2d(target, readback);
   const glow = createSurface(target.width, target.height);
-  const glowContext = context2d(glow);
+  const glowContext = context2d(glow, readback);
   if (!context || !glowContext) return;
   const blur = glowBlur(pixelScale);
   if (supportsFilter(glowContext)) filteredGlow(glowContext, target, blur);

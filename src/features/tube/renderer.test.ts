@@ -6,7 +6,28 @@ import { createRenderer } from "@features/tube/renderer";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const size = { width: 30, height: 20, unit: 1 };
-const surface = () => ({ width: 0, height: 0 }) as Surface;
+
+function context(data = [255, 255, 255, 255]) {
+  return {
+    fillStyle: "",
+    fillRect: vi.fn(),
+    clearRect: vi.fn(),
+    getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(data) })),
+  };
+}
+
+const surface = (width = 0, height = 0, data?: number[]) =>
+  ({ width, height, getContext: vi.fn(() => context(data)) }) as unknown as Surface;
+
+function png(width: number, height: number) {
+  const bytes = new Uint8Array(24);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x89504e47);
+  view.setUint32(4, 0x0d0a1a0a);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return new Blob([bytes], { type: "image/png" });
+}
 
 function bitmap(width: number, height: number) {
   return { width, height, close: vi.fn() } as unknown as ImageBitmap;
@@ -161,6 +182,63 @@ describe("createRenderer", () => {
 
     expect(createGl).toHaveBeenCalledTimes(1);
     expect(render.mock.calls.map(([, input]) => input.gl)).toEqual([gl, gl]);
+  });
+
+  it("marks exports for readback and screens for display", async () => {
+    const { handle, render } = setup();
+    await handle({ type: "attach", canvas: surface() });
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "render", job: 2, size });
+    await handle({ type: "export", job: 3, size, format: "image/png" });
+
+    expect(render.mock.calls.map(([, input]) => input.readback)).toEqual([false, true]);
+  });
+
+  it("reports a canvas that cannot be backed at the export size", async () => {
+    const replies: TubeReply[] = [];
+    const render = vi.fn(async () => true);
+    const handle = createRenderer({
+      post: (reply) => replies.push(reply),
+      createSurface: (width, height) => surface(width, height, [0, 0, 0, 0]),
+      decode: async (input) => bitmap(input.size, 2),
+      grain: async () => undefined,
+      render,
+      toBlob: async () => png(30, 20),
+    });
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "export", job: 2, size, format: "image/png" });
+
+    expect(replies.at(-1)).toMatchObject({
+      type: "failed",
+      job: 2,
+      kind: "export",
+      reason: "size",
+    });
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("reports an encoded image whose size was changed", async () => {
+    const replies: TubeReply[] = [];
+    const handle = createRenderer({
+      post: (reply) => replies.push(reply),
+      createSurface: surface,
+      decode: async (input) => bitmap(input.size, 2),
+      grain: async () => undefined,
+      render: async () => true,
+      toBlob: async () => png(1, 1),
+    });
+    await handle({ type: "load", job: 1, file: file(4) });
+
+    await handle({ type: "export", job: 2, size, format: "image/png" });
+
+    expect(replies.at(-1)).toMatchObject({
+      type: "failed",
+      job: 2,
+      kind: "export",
+      reason: "size",
+    });
   });
 
   it("renders without GL when WebGL2 is unavailable", async () => {

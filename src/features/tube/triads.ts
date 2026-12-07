@@ -108,6 +108,7 @@ export type TriadOptions = {
   pixelScale: number;
   createSurface: CreateSurface;
   isStale: () => boolean;
+  readback: boolean;
   gl?: TriadGl | null | undefined;
 };
 
@@ -157,7 +158,7 @@ async function paintCanvas(
 ): Promise<Surface | null> {
   target.width = grid.width;
   target.height = grid.height;
-  const context = context2d(target);
+  const context = context2d(target, options.readback);
   if (!context) return null;
   context.fillStyle = "#000";
   context.fillRect(0, 0, grid.width, grid.height);
@@ -172,7 +173,7 @@ async function paintCanvas(
   if (!painted) return null;
   await nextTask();
   if (options.isStale()) return null;
-  glowPass(target, options.pixelScale, options.createSurface);
+  glowPass(target, options.pixelScale, options.createSurface, options.readback);
   return target;
 }
 

@@ -26,7 +26,7 @@ import {
 } from "@components/ui/image-comparison";
 import { FORMATS } from "@features/tube/formats";
 import { TubeGallery } from "@features/tube/gallery";
-import { RESOLUTIONS, type Resolution } from "@features/tube/render";
+import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { useTube, type TubeError } from "@features/tube/use-tube";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
@@ -116,6 +116,8 @@ export function TubeScreen({
   originalUrl,
   rendering,
   large,
+  source,
+  maxExport,
   saving,
   formats,
   resolution,
@@ -129,6 +131,8 @@ export function TubeScreen({
   originalUrl: string | null;
   rendering: boolean;
   large: boolean;
+  source?: { width: number; height: number } | null;
+  maxExport?: { width: number; height: number } | null;
   saving: boolean;
   formats: readonly ImageType[];
   resolution: Resolution;
@@ -158,6 +162,11 @@ export function TubeScreen({
             This is a large image, so it can take a while to process and save.
           </p>
         )}
+        {maxExport && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Maximum output: {maxExport.width} × {maxExport.height} px
+          </p>
+        )}
       </CardContent>
       <CardFooter>
         <div className="flex w-full flex-wrap justify-end gap-2">
@@ -168,15 +177,34 @@ export function TubeScreen({
             </DropdownMenuTrigger>
             <DropdownMenuContent aria-label="Output resolution">
               <DropdownMenuRadioGroup value={resolution.id}>
-                {RESOLUTIONS.map((option) => (
-                  <DropdownMenuRadioItem
-                    key={option.id}
-                    value={option.id}
-                    onClick={() => onResolutionChange(option)}
-                  >
-                    {option.label}
-                  </DropdownMenuRadioItem>
-                ))}
+                {RESOLUTIONS.map((option) => {
+                  const size = source
+                    ? exportSize(source.width, source.height, option.scale)
+                    : null;
+                  const tooLarge =
+                    size !== null &&
+                    maxExport !== null &&
+                    maxExport !== undefined &&
+                    (size.width > maxExport.width || size.height > maxExport.height);
+                  return (
+                    <DropdownMenuRadioItem
+                      key={option.id}
+                      value={option.id}
+                      disabled={tooLarge}
+                      onClick={() => onResolutionChange(option)}
+                    >
+                      <span className="flex flex-col">
+                        <span>{option.label}</span>
+                        {size && (
+                          <span className="text-xs text-muted-foreground">
+                            {size.width} × {size.height}
+                            {tooLarge ? " · too large" : ""}
+                          </span>
+                        )}
+                      </span>
+                    </DropdownMenuRadioItem>
+                  );
+                })}
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -221,6 +249,7 @@ export function Tube({ className, ...props }: ComponentProps<"main">) {
 const errorMessages: Record<TubeError, string> = {
   screen: "That image couldn’t be shown. Try a PNG, JPEG or WebP file.",
   export: "The image couldn’t be saved. Try again or choose another format.",
+  size: "This image is too large to save at this resolution. Choose a smaller resolution.",
   crashed: "The renderer stopped. Reload the page to try again.",
 };
 
@@ -237,6 +266,8 @@ export function TubeWorkbench() {
     canvasRef,
     loaded,
     large,
+    source,
+    maxExport,
     load,
     clear,
     save,
@@ -255,6 +286,8 @@ export function TubeWorkbench() {
           originalUrl={output.originalUrl}
           rendering={rendering}
           large={large}
+          source={source}
+          maxExport={maxExport}
           saving={saving}
           formats={formats}
           resolution={output.resolution}

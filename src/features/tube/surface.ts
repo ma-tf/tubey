@@ -50,6 +50,31 @@ export async function surfaceToBlob(surface: Surface, type: string): Promise<Blo
   return blob?.type === type ? blob : null;
 }
 
+export function canvasBacked(surface: Surface): boolean {
+  const { width, height } = surface;
+  if (width < 1 || height < 1) return false;
+  const corners = [
+    [0, 0],
+    [width - 1, 0],
+    [0, height - 1],
+    [width - 1, height - 1],
+  ] as const;
+  try {
+    const context = context2d(surface, true);
+    if (!context) return false;
+    context.fillStyle = "#fff";
+    for (const [x, y] of corners) context.fillRect(x, y, 1, 1);
+    const backed = corners.every(([x, y]) => {
+      const [red = 0, green = 0, blue = 0, alpha = 0] = context.getImageData(x, y, 1, 1).data;
+      return alpha === 255 && red > 240 && green > 240 && blue > 240;
+    });
+    context.clearRect(0, 0, width, height);
+    return backed;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadBitmap(url: string): Promise<ImageBitmap | undefined> {
   try {
     const response = await fetch(url, { mode: "cors", signal: AbortSignal.timeout(10_000) });

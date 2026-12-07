@@ -5,11 +5,12 @@ import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 
+import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
 import { createTriadGl } from "@features/tube/gl";
 import { createJobTracker } from "@features/tube/jobs";
-import { renderTube } from "@features/tube/render";
-import { decodeFile, loadBitmap } from "@features/tube/surface";
+import { renderTube, SizeError } from "@features/tube/render";
+import { canvasBacked, decodeFile, loadBitmap } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
 
 export type RendererDeps = {
@@ -48,6 +49,7 @@ export function createRenderer(deps: RendererDeps) {
       grain: await grainFor(),
       ...size,
       createSurface: deps.createSurface,
+      readback: kind === "export",
       gl: glFor(),
       isStale: () => !jobs.isCurrent(kind, job),
     };
@@ -74,9 +76,13 @@ export function createRenderer(deps: RendererDeps) {
   const renderExport = async (job: number, size: RenderSize, format: ImageType) => {
     jobs.begin("export", job);
     const target = deps.createSurface(size.width, size.height);
+    if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
     if (!(await draw("export", job, size, target))) throw new Error("The export did not render");
     const blob = await toBlob(target, format);
     if (!blob) throw new Error("The image could not be encoded");
+    const saved = await encodedSize(blob);
+    if (saved && (saved.width !== size.width || saved.height !== size.height))
+      throw new SizeError("The saved image was the wrong size");
     if (jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
   };
 
@@ -90,8 +96,12 @@ export function createRenderer(deps: RendererDeps) {
     try {
       await task();
     } catch (error) {
-      if (jobs.isCurrent(kind, job))
-        deps.post({ type: "failed", job, kind, message: failure(error) });
+      if (!jobs.isCurrent(kind, job)) return;
+      deps.post(
+        error instanceof SizeError
+          ? { type: "failed", job, kind, message: failure(error), reason: "size" }
+          : { type: "failed", job, kind, message: failure(error) },
+      );
     }
   };
 

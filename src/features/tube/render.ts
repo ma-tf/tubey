@@ -6,10 +6,17 @@ import { SOURCE_CELL } from "@features/tube/layout";
 import { context2d } from "@features/tube/surface";
 import { paintTriads } from "@features/tube/triads";
 
-const COMPOSITION_SCALE = 3;
+export const COMPOSITION_SCALE = 3;
 const MIN_CELL_PIXELS = 4;
 const MAX_FLAT_WIDTH = 4096;
 const LARGE_SIDE = 2000;
+const CPU_EXPORT_PIXELS = 16_777_216;
+
+export class SizeError extends Error {}
+
+export function cpuExport(width: number, height: number): boolean {
+  return width * height > CPU_EXPORT_PIXELS;
+}
 
 export const RESOLUTIONS = [
   { id: "original", label: "Original (3×)", scale: COMPOSITION_SCALE },
@@ -27,6 +34,7 @@ export type RenderInput = {
   unit: number;
   createSurface: CreateSurface;
   isStale: () => boolean;
+  readback: boolean;
   gl?: TriadGl | null | undefined;
 };
 
@@ -39,8 +47,9 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   const width = input.source.width * COMPOSITION_SCALE;
   const height = input.source.height * COMPOSITION_SCALE;
   const flat = input.createSurface(1, 1);
+  const gl = input.readback && cpuExport(input.width, input.height) ? null : input.gl;
   const painted = await paintTriads(flat, {
-    gl: input.gl,
+    gl,
     source: input.source,
     grain: input.grain,
     width,
@@ -48,11 +57,12 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
     pixelScale: flatWidth(input.width, width, SOURCE_CELL) / width,
     createSurface: input.createSurface,
     isStale: input.isStale,
+    readback: input.readback,
   });
   if (!painted || input.isStale()) return false;
   target.width = input.width;
   target.height = input.height;
-  const context = context2d(target);
+  const context = context2d(target, input.readback);
   if (!context) return false;
   context.imageSmoothingQuality = "high";
   context.drawImage(painted, 0, 0, input.width, input.height);

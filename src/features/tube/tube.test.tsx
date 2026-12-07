@@ -35,6 +35,10 @@ function screen(
   onSave: (format: string) => void = () => {},
   large = false,
   onResolutionChange: (resolution: Resolution) => void = () => {},
+  dimensions?: {
+    source: { width: number; height: number };
+    maxExport: { width: number; height: number };
+  },
 ) {
   render(
     <TubeScreen
@@ -42,6 +46,8 @@ function screen(
       originalUrl="blob:original"
       rendering={rendering}
       large={large}
+      source={dimensions?.source ?? null}
+      maxExport={dimensions?.maxExport ?? null}
       saving={saving}
       formats={["image/png", "image/webp"]}
       resolution={RESOLUTIONS[0]}
@@ -223,6 +229,56 @@ describe("TubeScreen", () => {
 
     act(() => items[2]?.click());
     expect(onResolutionChange).toHaveBeenCalledWith(RESOLUTIONS[2]);
+  });
+
+  it("lists the maximum output and each resolution size", () => {
+    screen(
+      false,
+      false,
+      () => {},
+      false,
+      () => {},
+      {
+        source: { width: 4096, height: 3026 },
+        maxExport: { width: 4096, height: 3026 },
+      },
+    );
+
+    expect(container.textContent).toContain("Maximum output: 4096 × 3026 px");
+
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Original (3×)12288 × 9078 · too large",
+      "Downsampled (1×)4096 × 3026",
+      "Compact (0.5×)2048 × 1513",
+    ]);
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([true, false, false]);
+  });
+
+  it("enables every resolution when the device allows them", () => {
+    screen(
+      false,
+      false,
+      () => {},
+      false,
+      () => {},
+      {
+        source: { width: 4096, height: 3026 },
+        maxExport: { width: 12288, height: 9078 },
+      },
+    );
+
+    expect(container.textContent).toContain("Maximum output: 12288 × 9078 px");
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([false, false, false]);
   });
 
   it("compares the original with the processed canvas", () => {

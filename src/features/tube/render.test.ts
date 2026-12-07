@@ -1,4 +1,5 @@
 import {
+  cpuExport,
   displaySize,
   exportSize,
   flatWidth,
@@ -22,6 +23,13 @@ describe("exportSize", () => {
 
   it("rounds to whole pixels and never reaches zero", () => {
     expect(exportSize(401, 1, 0.5)).toEqual({ width: 201, height: 1 });
+  });
+});
+
+describe("cpuExport", () => {
+  it("falls back to the CPU path for exports over sixteen megapixels", () => {
+    expect(cpuExport(4096, 3026)).toBe(false);
+    expect(cpuExport(12288, 9078)).toBe(true);
   });
 });
 
