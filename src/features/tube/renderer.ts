@@ -5,7 +5,7 @@ import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@feature
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 import type { OpenVideo, OpenedVideo } from "@features/tube/video";
-import type { ExportFiles, ExportVideo } from "@features/tube/video-export";
+import type { ExportFiles, ExportVideo, FrameSize, ProbeVideo } from "@features/tube/video-export";
 
 import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
@@ -24,6 +24,7 @@ export type RendererDeps = {
   decode: (file: Blob) => Promise<ImageBitmap>;
   openVideo?: OpenVideo;
   exportVideo?: ExportVideo;
+  probeVideo?: ProbeVideo;
   files?: ExportFiles;
   grain: () => Promise<ImageBitmap | undefined>;
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
@@ -49,6 +50,7 @@ export function createRenderer(deps: RendererDeps) {
   let picture: ImageBitmap | undefined;
   let video: OpenedVideo | undefined;
   let videoFile: Blob | undefined;
+  let videoJob: number | undefined;
   let shownTime: number | undefined;
   let seeking: Promise<void> | undefined;
 
@@ -110,6 +112,7 @@ export function createRenderer(deps: RendererDeps) {
       return opened.close();
     }
     replace(frame, opened, file);
+    videoJob = job;
     shownTime = time;
     const { width, height, duration } = opened;
     deps.post({ type: "loaded", job, kind: "video", width, height, duration, time });
@@ -214,6 +217,15 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
+  const probe = async (job: number, size: FrameSize) => {
+    const source = videoFile;
+    if (!source || videoJob !== job) return;
+    const asking = deps.probeVideo ?? (async () => false);
+    const accepted = await asking(source, evenSize(size)).catch(() => false);
+    if (videoFile === source && videoJob === job)
+      deps.post({ type: "probed", job, size, accepted });
+  };
+
   const warm = () => {
     try {
       grainFor().catch(() => undefined);
@@ -263,6 +275,8 @@ export function createRenderer(deps: RendererDeps) {
           const size = { ...request.size, ...evenSize(request.size) };
           return exportFrames(request.job, size);
         });
+      case "probe-video":
+        return probe(request.job, request.size);
       case "clear":
         return run("screen", request.job, () => clear(request.job));
     }
@@ -273,7 +287,7 @@ export function createTubeRenderer(
   post: RendererDeps["post"],
   createSurface: CreateSurface,
   openVideo?: OpenVideo,
-  videoExport?: Required<Pick<RendererDeps, "exportVideo" | "files">>,
+  videoExport?: Required<Pick<RendererDeps, "exportVideo" | "probeVideo" | "files">>,
 ) {
   return createRenderer({
     post,

@@ -3,6 +3,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
+import type { FrameSize } from "@features/tube/video-export";
 import type { RefObject } from "react";
 
 import { DEFAULT_TYPE, formatFor, supportedTypes } from "@features/tube/formats";
@@ -25,7 +26,7 @@ import {
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
-import { videoFormatFor } from "@features/tube/video-export";
+import { videoChoices, videoFormatFor } from "@features/tube/video-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
@@ -33,6 +34,9 @@ const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
 type LoadedSource = SourceInfo & { job: number };
+type Probed = { job: number; accepted: Record<string, boolean> };
+
+const sizeKey = ({ width, height }: FrameSize) => `${width}x${height}`;
 
 export type TubeError = JobKind | FailureReason | "crashed";
 
@@ -144,11 +148,21 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
+  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {} });
 
   useEffect(() => {
     const settleRender = () => setRenderedKey(requestedKeyRef.current);
     const transport = createTransport(
       (reply) => {
+        if (reply.type === "probed") {
+          const { job, size, accepted } = reply;
+          setProbed((known) => {
+            if (job < known.job) return known;
+            const earlier = job === known.job ? known.accepted : {};
+            return { job, accepted: { ...earlier, [sizeKey(size)]: accepted } };
+          });
+          return;
+        }
         if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
         if (reply.type === "loaded") {
           const { type: _type, ...loaded } = reply;
@@ -201,6 +215,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
     transportRef,
     requestedKeyRef,
     renderedKey,
+    probed,
     source,
     setSource,
     saving,
@@ -250,7 +265,11 @@ function useScreenSync(
 
 function useExportOptions(source: LoadedSource | null) {
   const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
-  const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
+  const [stillResolution, setStillResolution] = useState<Resolution>(RESOLUTIONS[0]);
+  const [videoResolution, setVideoResolution] = useState<Resolution>(RESOLUTIONS[1]);
+  const video = source?.kind === "video";
+  const resolution = video ? videoResolution : stillResolution;
+  const setResolution = video ? setVideoResolution : setStillResolution;
   const [limits, setLimits] = useState(() => ({
     maxSide: DEFAULT_MAX_SIDE,
     maxPixels: maxPixels(),
@@ -271,9 +290,36 @@ function useExportOptions(source: LoadedSource | null) {
     if (fits(size, maxExport)) return;
     const fitting = fittingResolution(source.width, source.height, maxExport);
     if (fitting) setResolution(fitting);
-  }, [source, maxExport, resolution]);
+  }, [source, maxExport, resolution, setResolution]);
 
   return { formats, maxExport, resolution, setResolution };
+}
+
+function useVideoChoices(
+  source: LoadedSource | null,
+  limit: FrameSize | null,
+  { probed, transportRef }: ReturnType<typeof useRenderer>,
+) {
+  const askedRef = useRef(new Set<string>());
+  const choices = useMemo(() => {
+    if (source?.kind !== "video" || !limit) return null;
+    const answers = probed.job === source.job ? probed.accepted : {};
+    return videoChoices(source.width, source.height, limit, (size) => answers[sizeKey(size)]);
+  }, [source, limit, probed]);
+  const job = source?.job;
+
+  useEffect(() => {
+    const transport = transportRef.current;
+    if (!choices || job === undefined || !transport) return;
+    for (const { size, available } of choices.toReversed()) {
+      const key = `${job}:${sizeKey(size)}`;
+      if (available !== undefined || askedRef.current.has(key)) continue;
+      askedRef.current.add(key);
+      transport.send({ type: "probe-video", job, size });
+    }
+  }, [choices, job, transportRef]);
+
+  return choices;
 }
 
 export function useTube() {
@@ -285,10 +331,12 @@ export function useTube() {
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
+  const choices = useVideoChoices(source, maxExport, renderer);
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
   const saveVideo = () => {
-    if (!source) return;
-    const size = exportSize(source.width, source.height, 1);
+    const choice = choices?.find(({ id }) => id === resolution.id);
+    if (!choice?.available) return;
+    const { size } = choice;
     setSaving(true);
     setError(null);
     send({
@@ -307,6 +355,7 @@ export function useTube() {
     source,
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
+    videoChoices: choices,
     saving,
     formats,
     resolution,

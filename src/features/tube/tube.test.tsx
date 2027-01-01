@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
 import { TubeGallery } from "@features/tube/gallery";
-import { RESOLUTIONS } from "@features/tube/render";
+import { RESOLUTIONS, type Resolution } from "@features/tube/render";
 import { TubeScreen, TubeUpload, TubeWorkbench } from "@features/tube/tube";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -245,18 +245,23 @@ describe("TubeWorkbench", () => {
     expect(container.querySelector("img")?.getAttribute("alt")).toBe("Original image");
   });
 
-  const loadVideo = () => {
+  const probes = () =>
+    sent.filter((request) => request.type === "probe-video") as unknown as {
+      job: number;
+      size: { width: number; height: number };
+    }[];
+  const answer = (accepts: (size: { width: number; height: number }) => boolean) => {
+    for (const { job, size } of probes())
+      reply({ type: "probed", job, size, accepted: accepts(size) });
+  };
+  const openVideo = (width = 40, height = 30) => {
     workbench();
     choose(clip);
-    reply({
-      type: "loaded",
-      job: loadJob(),
-      kind: "video",
-      width: 40,
-      height: 30,
-      duration: 20,
-      time: 2,
-    });
+    reply({ type: "loaded", job: loadJob(), kind: "video", width, height, duration: 20, time: 2 });
+  };
+  const loadVideo = () => {
+    openVideo();
+    answer(() => true);
   };
   const saveVideo = () => {
     act(() => {
@@ -321,6 +326,117 @@ describe("TubeWorkbench", () => {
 
     expect(alert()).toBe("The image couldn’t be saved. Try again or choose another format.");
     expect(buttons()).toContain("Save as");
+  });
+
+  const trigger = () => container.querySelectorAll("button")[0];
+  const clear = () => act(() => container.querySelectorAll("button")[2]?.click());
+  const pick = (label: string) => {
+    act(() => trigger()?.click());
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+    act(() => items.find((item) => item.textContent?.startsWith(label))?.click());
+  };
+  const videoItem = () => {
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    return items.find((item) => item.textContent?.startsWith("Save video"));
+  };
+
+  it("starts a Video at 1× and a Still at 3×", () => {
+    loadVideo();
+    expect(trigger()?.textContent).toBe("Downsampled (1×)");
+
+    clear();
+    choose(image);
+    reply({ type: "loaded", job: sent.at(-1)?.job, kind: "still", width: 40, height: 30 });
+    expect(trigger()?.textContent).toBe("Original (3×)");
+  });
+
+  it("asks the encoder about each size a Video Export could have, smallest first", () => {
+    openVideo(854, 480);
+
+    expect(probes()).toEqual([
+      { type: "probe-video", job: loadJob(), size: { width: 428, height: 240 } },
+      { type: "probe-video", job: loadJob(), size: { width: 854, height: 480 } },
+      { type: "probe-video", job: loadJob(), size: { width: 2562, height: 1440 } },
+    ]);
+  });
+
+  it("asks about each size once however far the Video is scrubbed", () => {
+    loadVideo();
+
+    scrubTo(5);
+
+    expect(probes()).toHaveLength(3);
+  });
+
+  it("exports a Video at half size with even sides when 0.5× is chosen", () => {
+    loadVideo();
+    pick("Compact");
+
+    expect(saveVideo()).toMatchObject({ size: { width: 20, height: 16 } });
+  });
+
+  it("exports a Video at 3× when the encoder accepts that size", () => {
+    loadVideo();
+    pick("Original");
+
+    expect(saveVideo()).toMatchObject({ size: { width: 120, height: 90 } });
+  });
+
+  it("withholds Save video at a size the encoder rejects and shows the largest it accepts", () => {
+    openVideo();
+    answer((size) => size.width <= 40);
+    expect(container.textContent).toContain("Maximum video output: 40 × 30 px");
+
+    pick("Original");
+
+    expect(videoItem()?.textContent).toBe("Save video (too large)");
+    expect(saveVideo()).toBeUndefined();
+  });
+
+  it("withholds Save video until the encoder has answered", () => {
+    openVideo();
+
+    expect(videoItem()?.hasAttribute("data-disabled")).toBe(true);
+    expect(saveVideo()).toBeUndefined();
+  });
+
+  it("ignores an answer about an earlier Video", () => {
+    openVideo();
+    const earlier = probes();
+    clear();
+    sent.length = 0;
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    for (const { job, size } of earlier) reply({ type: "probed", job, size, accepted: true });
+
+    expect(saveVideo()).toBeUndefined();
+  });
+
+  it("saves a Frame at 3× even when the encoder rejects that size for a Video", () => {
+    openVideo();
+    answer((size) => size.width <= 40);
+    pick("Original");
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    act(() => items.find((item) => item.textContent === "PNG")?.click());
+
+    expect(sent.find((request) => request.type === "export")).toMatchObject({
+      size: { width: 120, height: 90 },
+    });
   });
 
   it("does not offer Save video for a Still", () => {
@@ -430,7 +546,7 @@ describe("TubeWorkbench", () => {
     expect(request).toMatchObject({
       type: "export",
       format: "image/png",
-      size: { width: 120, height: 90 },
+      size: { width: 40, height: 30 },
     });
     expect(names).toEqual(["holiday-frame-tube.png"]);
   });
@@ -818,6 +934,98 @@ describe("TubeScreen", () => {
       "Compact (0.5×)2048 × 1513",
     ]);
     expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([true, false, false]);
+  });
+
+  const videoScreen = (
+    available: (boolean | undefined)[],
+    resolution: Resolution = RESOLUTIONS[1],
+    onSaveVideo = () => {},
+  ) => {
+    const sizes = [
+      { width: 2562, height: 1440 },
+      { width: 854, height: 480 },
+      { width: 428, height: 240 },
+    ];
+    return screen({
+      source: { kind: "video", width: 854, height: 480 },
+      maxExport: { width: 2562, height: 1440 },
+      resolution,
+      onSaveVideo,
+      videoChoices: RESOLUTIONS.map(({ id }, index) => ({
+        id,
+        size: sizes[index] ?? { width: 2, height: 2 },
+        available: available[index],
+      })),
+    });
+  };
+  const radios = () => {
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    return Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+  };
+  const saveVideoItem = () => {
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    return Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]")).at(-1);
+  };
+
+  it("notes each size a Video Export cannot have and any that differs from the Frame", () => {
+    videoScreen([false, true, true]);
+
+    const items = radios();
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Original (3×)2562 × 1440 · too large for video",
+      "Downsampled (1×)854 × 480",
+      "Compact (0.5×)427 × 240 · video 428 × 240",
+    ]);
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([false, false, false]);
+  });
+
+  it("shows the largest size a Video Export can be as the maximum output", () => {
+    videoScreen([false, true, true]);
+    expect(container.textContent).toContain("Maximum video output: 854 × 480 px");
+
+    videoScreen([true, true, true]);
+    expect(container.textContent).toContain("Maximum video output: 2562 × 1440 px");
+  });
+
+  it("shows no maximum output for a Video until a size is known to work", () => {
+    videoScreen([undefined, undefined, undefined]);
+
+    expect(container.textContent).not.toContain("Maximum");
+  });
+
+  it("offers Save video at a resolution the encoder accepts", () => {
+    videoScreen([true, true, true], RESOLUTIONS[0]);
+
+    const item = saveVideoItem();
+
+    expect(item?.textContent).toBe("Save video");
+    expect(item?.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("disables Save video as too large at a resolution the encoder rejects", () => {
+    const onSaveVideo = vi.fn();
+    videoScreen([false, true, true], RESOLUTIONS[0], onSaveVideo);
+
+    const item = saveVideoItem();
+    act(() => item?.click());
+
+    expect(item?.textContent).toBe("Save video (too large)");
+    expect(item?.hasAttribute("data-disabled")).toBe(true);
+    expect(onSaveVideo).not.toHaveBeenCalled();
+  });
+
+  it("disables Save video without a note while the encoder has not answered", () => {
+    videoScreen([undefined, undefined, undefined]);
+
+    const item = saveVideoItem();
+
+    expect(item?.textContent).toBe("Save video");
+    expect(item?.hasAttribute("data-disabled")).toBe(true);
   });
 
   it("marks the screen busy while it renders", () => {
