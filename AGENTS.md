@@ -1,8 +1,8 @@
 # Agents
 
-Tubey is a standalone React single-page app that gives an image or a video a
-custom post-processing effect. It uses Vite+ (`vp`) for tooling and Tailwind
-CSS v4 for styles.
+Tubey is a standalone React single-page app that gives a Still or a Video (an
+image or video file the user loads) a custom post-processing effect. It uses
+Vite+ (`vp`) for tooling and Tailwind CSS v4 for styles.
 
 ## Commands
 
@@ -21,9 +21,16 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 
 - `src/features/tube/` — the effect: components, hook, renderer, WebGL2
   shader and the worker (`tube.worker.ts`)
-- `src/features/tube/video-*.ts` — Video: `video-decoder.ts` and
-  `video-encoder.ts` wrap WebCodecs and `mediabunny`; `video-export.ts` holds
-  the Export types and sizing
+- `src/features/tube/source.ts` — the kinds of Source (Still, Video) and how
+  a file is told apart
+- `src/features/tube/video.ts` — the opened-Video interface the renderer
+  uses, Video failures and the presented timeline
+- `src/features/tube/video-input.ts`, `video-decoder.ts`, `video-encoder.ts`
+  — the only modules that import `mediabunny`: opening a container,
+  decoding a Frame, and probing and running a Video Export
+- `src/features/tube/video-export.ts` — Video Export without a browser: its
+  types, format and bitrate choice, even sizes, the resolution choices, the
+  sound outcome, the conversion timing and the time-remaining estimate
 - `src/features/tube/export-files.ts`, `export-sweep.ts` — temporary Export
   files in the origin private file system, and their clean-up
 - `src/components/ui/` — UI components (`button`, `card`, `dialog`,
