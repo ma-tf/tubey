@@ -1,12 +1,3 @@
-const SNIPPET_LIMIT = 60;
-
-function snippet(text) {
-  const line = String(text ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return line.length > SNIPPET_LIMIT ? `${line.slice(0, SNIPPET_LIMIT - 1)}…` : line;
-}
-
 const childFields = {
   CallExpression: ["arguments"],
   ConditionalExpression: ["consequent", "alternate"],
@@ -65,12 +56,7 @@ const noClassInterpolation = {
     return {
       JSXAttribute(node) {
         const expression = classNameExpression(node);
-        if (!expression) return;
-        context.report({
-          node: expression,
-          messageId: "className",
-          data: { snippet: snippet(context.sourceCode?.getText(expression)) },
-        });
+        if (expression) context.report({ node: expression, messageId: "className" });
       },
     };
   },

@@ -31,12 +31,14 @@ function jpeg(bytes: Uint8Array, view: DataView): EncodedSize | null {
   return null;
 }
 
+function tag(bytes: Uint8Array, offset: number): string {
+  return String.fromCharCode(...bytes.subarray(offset, offset + 4));
+}
+
 function webp(bytes: Uint8Array, view: DataView): EncodedSize | null {
   if (bytes.length < 30) return null;
-  const riff = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0);
-  const format = String.fromCharCode(bytes[8] ?? 0, bytes[9] ?? 0, bytes[10] ?? 0, bytes[11] ?? 0);
-  if (riff !== "RIFF" || format !== "WEBP") return null;
-  const chunk = String.fromCharCode(bytes[12] ?? 0, bytes[13] ?? 0, bytes[14] ?? 0, bytes[15] ?? 0);
+  if (tag(bytes, 0) !== "RIFF" || tag(bytes, 8) !== "WEBP") return null;
+  const chunk = tag(bytes, 12);
   if (chunk === "VP8 ") {
     return { width: view.getUint16(26, true) & 0x3fff, height: view.getUint16(28, true) & 0x3fff };
   }

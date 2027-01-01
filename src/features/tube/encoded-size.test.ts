@@ -22,48 +22,44 @@ function jpeg(width: number, height: number) {
   return new Blob([bytes], { type: "image/jpeg" });
 }
 
-function webp(width: number, height: number) {
-  const bytes = new Uint8Array(30);
-  const view = new DataView(bytes.buffer);
-  bytes.set(new TextEncoder().encode("RIFF"));
-  bytes.set(new TextEncoder().encode("WEBP"), 8);
-  bytes.set(new TextEncoder().encode("VP8 "), 12);
-  view.setUint16(26, width, true);
-  view.setUint16(28, height, true);
+function webp(chunk: string, length: number, write: (view: DataView) => void) {
+  const bytes = new Uint8Array(length);
+  const encoder = new TextEncoder();
+  bytes.set(encoder.encode("RIFF"));
+  bytes.set(encoder.encode("WEBP"), 8);
+  bytes.set(encoder.encode(chunk), 12);
+  write(new DataView(bytes.buffer));
   return new Blob([bytes], { type: "image/webp" });
+}
+
+function lossyWebp(width: number, height: number) {
+  return webp("VP8 ", 30, (view) => {
+    view.setUint16(26, width, true);
+    view.setUint16(28, height, true);
+  });
 }
 
 describe("encodedSize", () => {
   it("reads PNG, JPEG and WebP dimensions from the header", async () => {
     await expect(encodedSize(png(12288, 9078))).resolves.toEqual({ width: 12288, height: 9078 });
     await expect(encodedSize(jpeg(4096, 3026))).resolves.toEqual({ width: 4096, height: 3026 });
-    await expect(encodedSize(webp(3240, 2160))).resolves.toEqual({ width: 3240, height: 2160 });
+    await expect(encodedSize(lossyWebp(3240, 2160))).resolves.toEqual({
+      width: 3240,
+      height: 2160,
+    });
   });
 
   it("reads extended and lossless WebP headers", async () => {
-    const lossless = new Uint8Array(30);
-    const losslessView = new DataView(lossless.buffer);
-    lossless.set(new TextEncoder().encode("RIFF"));
-    lossless.set(new TextEncoder().encode("WEBP"), 8);
-    lossless.set(new TextEncoder().encode("VP8L"), 12);
-    losslessView.setUint32(21, ((2160 - 1) << 14) | (3240 - 1), true);
-
-    const extended = new Uint8Array(34);
-    const extendedView = new DataView(extended.buffer);
-    extended.set(new TextEncoder().encode("RIFF"));
-    extended.set(new TextEncoder().encode("WEBP"), 8);
-    extended.set(new TextEncoder().encode("VP8X"), 12);
-    extendedView.setUint32(24, 3240 - 1, true);
-    extendedView.setUint32(27, 2160 - 1, true);
-
-    await expect(encodedSize(new Blob([lossless]))).resolves.toEqual({
-      width: 3240,
-      height: 2160,
+    const lossless = webp("VP8L", 30, (view) => {
+      view.setUint32(21, ((2160 - 1) << 14) | (3240 - 1), true);
     });
-    await expect(encodedSize(new Blob([extended]))).resolves.toEqual({
-      width: 3240,
-      height: 2160,
+    const extended = webp("VP8X", 34, (view) => {
+      view.setUint32(24, 3240 - 1, true);
+      view.setUint32(27, 2160 - 1, true);
     });
+
+    await expect(encodedSize(lossless)).resolves.toEqual({ width: 3240, height: 2160 });
+    await expect(encodedSize(extended)).resolves.toEqual({ width: 3240, height: 2160 });
   });
 
   it("returns nothing for unknown or empty files", async () => {

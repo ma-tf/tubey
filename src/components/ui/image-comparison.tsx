@@ -1,21 +1,10 @@
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
 
-import { cn } from "cn";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 
 const ImageComparisonContext = createContext<
-  | {
-      sliderPosition: number;
-      setSliderPosition: (pos: number) => void;
-    }
-  | undefined
+  { sliderPosition: number; setSliderPosition: (position: number) => void } | undefined
 >(undefined);
-
-export type ImageComparisonProps = {
-  children: ReactNode;
-  className?: string;
-  enableHover?: boolean;
-};
 
 const KEY_STEPS: Partial<Record<string, number>> = {
   ArrowLeft: -5,
@@ -28,12 +17,7 @@ const KEY_STEPS: Partial<Record<string, number>> = {
 
 const clampPosition = (position: number) => Math.min(Math.max(position, 0), 100);
 
-const CLIP_PATHS = {
-  left: "[clip-path:inset(0_0_0_var(--position))]",
-  right: "[clip-path:inset(0_calc(100%_-_var(--position))_0_0)]",
-};
-
-function ImageComparison({ children, className, enableHover }: ImageComparisonProps) {
+function ImageComparison({ children }: { children: ReactNode }) {
   const isDraggingRef = useRef(false);
   const [sliderPosition, setSliderPosition] = useState(50);
   const slider = useMemo(
@@ -45,7 +29,7 @@ function ImageComparison({ children, className, enableHover }: ImageComparisonPr
   );
 
   const handleDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current && !enableHover) return;
+    if (!isDraggingRef.current) return;
 
     const containerRect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - containerRect.left;
@@ -56,15 +40,11 @@ function ImageComparison({ children, className, enableHover }: ImageComparisonPr
   return (
     <ImageComparisonContext.Provider value={slider}>
       <div
-        className={cn(
-          "relative touch-pan-y overflow-hidden select-none",
-          enableHover && "cursor-ew-resize",
-          className,
-        )}
+        className="relative touch-pan-y overflow-hidden select-none"
         style={{ "--position": `${sliderPosition}%` } as CSSProperties}
         onPointerMove={handleDrag}
         onPointerDown={(event) => {
-          if (enableHover || event.button !== 0) return;
+          if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           isDraggingRef.current = true;
         }}
@@ -78,34 +58,16 @@ function ImageComparison({ children, className, enableHover }: ImageComparisonPr
   );
 }
 
-const ImageComparisonImage = ({
-  className,
-  alt,
-  src,
-  position,
-}: {
-  className?: string;
-  alt: string;
-  src: string;
-  position: "left" | "right";
-}) => (
+const ImageComparisonImage = ({ alt, src }: { alt: string; src: string }) => (
   <img
     src={src}
     alt={alt}
     draggable={false}
-    className={cn("absolute inset-0 h-full w-full object-cover", CLIP_PATHS[position], className)}
+    className="absolute inset-0 h-full w-full object-cover [clip-path:inset(0_calc(100%_-_var(--position))_0_0)]"
   />
 );
 
-const ImageComparisonSlider = ({
-  className,
-  children,
-  label,
-}: {
-  className?: string;
-  children?: ReactNode;
-  label: string;
-}) => {
+const ImageComparisonSlider = ({ label }: { label: string }) => {
   const { sliderPosition, setSliderPosition } = useContext(ImageComparisonContext)!;
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -124,13 +86,9 @@ const ImageComparisonSlider = ({
       aria-valuemax={100}
       aria-valuenow={Math.round(sliderPosition)}
       onKeyDown={onKeyDown}
-      className={cn(
-        "group absolute top-0 bottom-0 left-(--position) w-1 -translate-x-1/2 cursor-ew-resize bg-white shadow-md outline-none",
-        className,
-      )}
+      className="group absolute top-0 bottom-0 left-(--position) w-1 -translate-x-1/2 cursor-ew-resize bg-white shadow-md outline-none"
     >
       <span className="absolute top-1/2 left-1/2 size-6 -translate-1/2 border-2 border-white bg-black/50 shadow-md group-focus-visible:ring-3 group-focus-visible:ring-ring" />
-      {children}
     </div>
   );
 };

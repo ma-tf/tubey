@@ -7,10 +7,6 @@ const SELF = fileURLToPath(new URL("./docs.mjs", import.meta.url));
 const DEFAULT_LIMIT = 5000;
 const ROOT_FILES = ["AGENTS.md", "README.md"];
 
-function relative(file) {
-  return path.relative(ROOT, file).split(path.sep).join("/");
-}
-
 function limitFrom(options) {
   const limit = options[0]?.limit;
 
@@ -18,17 +14,11 @@ function limitFrom(options) {
 }
 
 function oversized(limit) {
-  return ROOT_FILES.map((name) => path.join(ROOT, name))
-    .filter((file) => fs.existsSync(file))
-    .map((file) => ({ file, chars: fs.readFileSync(file, "utf8").length }))
+  return ROOT_FILES.filter((file) => fs.existsSync(path.join(ROOT, file)))
+    .map((file) => ({ file, chars: fs.readFileSync(path.join(ROOT, file), "utf8").length }))
     .filter(({ chars }) => chars > limit)
     .sort((a, b) => b.chars - a.chars)
-    .map(({ file, chars }) => ({
-      file: relative(file),
-      chars,
-      over: chars - limit,
-      limit,
-    }));
+    .map(({ file, chars }) => ({ file, chars, over: chars - limit, limit }));
 }
 
 const maxChars = {

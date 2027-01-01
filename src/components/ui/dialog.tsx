@@ -1,40 +1,25 @@
-import type { ComponentProps } from "react";
-
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "@phosphor-icons/react";
-import { cn } from "cn";
 
-function Dialog(props: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root {...props} />;
-}
+const Dialog = DialogPrimitive.Root;
 
-function DialogTrigger({ className, ...props }: ComponentProps<typeof DialogPrimitive.Trigger>) {
+function DialogTrigger(props: Omit<DialogPrimitive.Trigger.Props, "className">) {
   return (
     <DialogPrimitive.Trigger
       data-slot="dialog-trigger"
-      className={cn(
-        "block w-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        className,
-      )}
+      className="block w-full cursor-zoom-in outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       {...props}
     />
   );
 }
 
-function DialogContent({
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof DialogPrimitive.Popup>) {
+function DialogContent({ children, ...props }: Omit<DialogPrimitive.Popup.Props, "className">) {
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop className="fixed inset-0 z-40 bg-black/70" />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl -translate-1/2 flex-col gap-3 overflow-y-auto bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 outline-none",
-          className,
-        )}
+        className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl -translate-1/2 flex-col gap-3 overflow-y-auto bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 outline-none"
         {...props}
       >
         {children}
@@ -49,27 +34,21 @@ function DialogContent({
   );
 }
 
-function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle(props: Omit<DialogPrimitive.Title.Props, "className">) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("pr-10 text-lg font-medium tracking-tight", className)}
+      className="pr-10 text-lg font-medium tracking-tight"
       {...props}
     />
   );
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: ComponentProps<typeof DialogPrimitive.Description>) {
+function DialogDescription(props: Omit<DialogPrimitive.Description.Props, "className">) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn(
-        "text-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4",
-        className,
-      )}
+      className="text-sm text-muted-foreground [&>a]:underline [&>a]:underline-offset-4"
       {...props}
     />
   );

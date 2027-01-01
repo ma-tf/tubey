@@ -1,27 +1,19 @@
-import type { ComponentProps } from "react";
-
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { CheckIcon } from "@phosphor-icons/react";
-import { cn } from "cn";
 
-function DropdownMenu(props: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root {...props} />;
-}
+const DropdownMenu = MenuPrimitive.Root;
 
-function DropdownMenuTrigger(props: ComponentProps<typeof MenuPrimitive.Trigger>) {
+function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
 
-function DropdownMenuContent({ className, ...props }: ComponentProps<typeof MenuPrimitive.Popup>) {
+function DropdownMenuContent(props: Omit<MenuPrimitive.Popup.Props, "className">) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner className="z-50 outline-none" align="end" sideOffset={4}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
-          className={cn(
-            "min-w-(--anchor-width) bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none",
-            className,
-          )}
+          className="min-w-(--anchor-width) bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none"
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -29,35 +21,28 @@ function DropdownMenuContent({ className, ...props }: ComponentProps<typeof Menu
   );
 }
 
-function DropdownMenuItem({ className, ...props }: ComponentProps<typeof MenuPrimitive.Item>) {
+function DropdownMenuItem(props: Omit<MenuPrimitive.Item.Props, "className">) {
   return (
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
-      className={cn(
-        "flex cursor-default items-center px-2 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground",
-        className,
-      )}
+      className="flex cursor-default items-center px-2 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground"
       {...props}
     />
   );
 }
 
-function DropdownMenuRadioGroup(props: ComponentProps<typeof MenuPrimitive.RadioGroup>) {
+function DropdownMenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
   return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
 
 function DropdownMenuRadioItem({
-  className,
   children,
   ...props
-}: ComponentProps<typeof MenuPrimitive.RadioItem>) {
+}: Omit<MenuPrimitive.RadioItem.Props, "className">) {
   return (
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(
-        "flex cursor-default items-center justify-between gap-3 px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground",
-        className,
-      )}
+      className="flex cursor-default items-center justify-between gap-3 px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
       closeOnClick
       {...props}
     >
