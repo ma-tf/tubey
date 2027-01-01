@@ -12,6 +12,7 @@ import type {
 
 import { SizeError } from "@features/tube/render";
 import { createRenderer } from "@features/tube/renderer";
+import { ALL_STAGES } from "@features/tube/stages";
 import { VideoError } from "@features/tube/video";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -1317,5 +1318,42 @@ describe("createRenderer probing Video Export sizes", () => {
       "probed",
       "exported",
     ]);
+  });
+});
+
+describe("Stages", () => {
+  const stages = { ...ALL_STAGES, tilt: false, glass: false };
+
+  it("renders the Screen with the Stages it was asked for", async () => {
+    const { handle, render, canvas } = await loaded();
+
+    await handle({ type: "render", job: 2, size, stages });
+
+    expect(render).toHaveBeenCalledWith(canvas, expect.objectContaining({ stages }));
+  });
+
+  it("exports a Still with the Stages it was asked for", async () => {
+    const { handle, render } = await loaded();
+
+    await handle({ type: "export", job: 2, size, format: "image/png", stages });
+
+    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ stages, readback: true });
+  });
+
+  it("exports every Frame of a Video with the Stages it was asked for", async () => {
+    const { exportVideo } = exporter();
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "export-video", job: 2, size, stages });
+
+    expect(render.mock.calls.map(([, input]) => input.stages)).toEqual([stages, stages, stages]);
+  });
+
+  it("leaves the choice of Stages to the render when a request names none", async () => {
+    const { handle, render } = await loaded();
+
+    await handle({ type: "render", job: 2, size });
+
+    expect(render.mock.calls.at(-1)?.[1].stages).toBeUndefined();
   });
 });

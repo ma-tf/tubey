@@ -1,3 +1,5 @@
+import { withoutStages } from "@features/tube/stages";
+
 import type { Case, Step } from "#golden/cases.ts";
 import type { Client, Pixels } from "#golden/pipeline.ts";
 import type { Counters, PathName } from "#golden/probe.ts";
@@ -110,7 +112,15 @@ const runDirect: Runner<"direct"> = async (entry, keep) => {
   const gl = entry.gl ? pageGl() : null;
   setFaults(entry.faults ?? {});
   const before = readCounters();
-  const rendering = renderDirect({ source, grain, size: entry.size, readback, gl });
+  const stages = entry.without && withoutStages(entry.without);
+  const rendering = renderDirect({
+    source,
+    grain,
+    size: entry.size,
+    readback,
+    gl,
+    ...(stages && { stages }),
+  });
   if (entry.fails !== undefined) return expectFailure(entry.id, entry.fails, rendering);
   const target = await rendering;
   expectPath(entry.id, entry.path, countersSince(before, readCounters()));

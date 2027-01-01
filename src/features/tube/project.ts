@@ -14,7 +14,10 @@ const SIN_Y = Math.sin(radians(-4));
 
 export type Homography = readonly number[];
 
-export function tubeHomography(width: number): Homography {
+const IDENTITY: Homography = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+export function tubeHomography(width: number, tilt = true): Homography {
+  if (!tilt) return IDENTITY;
   const depth = -1 / (width * 1.5);
   return [
     COS_Y * SCALE,
@@ -56,8 +59,8 @@ export function applyHomography(h: Homography, x: number, y: number, out: Placem
   out.scale = 1 / w;
 }
 
-export function tubeProjector(width: number, height: number): Projector {
-  const homography = tubeHomography(width);
+export function tubeProjector(width: number, height: number, tilt = true): Projector {
+  const homography = tubeHomography(width, tilt);
   const centreX = width / 2;
   const centreY = height / 2;
   return (x, y, out) => {

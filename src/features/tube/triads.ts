@@ -1,11 +1,13 @@
 import type { TriadGl } from "@features/tube/gl";
 import type { TriadGrid } from "@features/tube/layout";
+import type { Stages } from "@features/tube/stages";
 import type { Canvas2D, CreateSurface, Size, Surface } from "@features/tube/surface";
 
 import grainUrl from "@assets/grain.avif";
 import { glowBlur, glowPass } from "@features/tube/glow";
 import { sampleIndex, tone, triadCentre, triadGrid } from "@features/tube/layout";
 import { tubeProjector } from "@features/tube/project";
+import { ALL_STAGES, stagesKey } from "@features/tube/stages";
 import { context2d, nextTask } from "@features/tube/surface";
 
 export const GRAIN_SRC = new URL(grainUrl, import.meta.url).href;
@@ -22,6 +24,7 @@ export type TriadOptions = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
+  stages?: Stages | undefined;
 };
 
 type Dot = (x: number, y: number, radius: number, colour: string) => void;
@@ -56,8 +59,8 @@ function drawSamples({ source, grain, createSurface }: TriadOptions, grid: Triad
   return samples;
 }
 
-function dotPainter(context: Canvas2D, grid: TriadGrid): Dot {
-  const project = tubeProjector(grid.width, grid.height);
+function dotPainter(context: Canvas2D, grid: TriadGrid, tilt: boolean): Dot {
+  const project = tubeProjector(grid.width, grid.height, tilt);
   const placement = { x: 0, y: 0, scale: 1 };
   return (x, y, radius, colour) => {
     project(x, y, placement);
@@ -74,6 +77,7 @@ function paintRow(
   input: ArrayLike<number>,
   grid: TriadGrid,
   row: number,
+  toned: boolean,
 ) {
   const { cell } = grid;
   const spread = cell * 0.29;
@@ -84,9 +88,9 @@ function paintRow(
     const greenIn = input[sampleIndex(x + spread, y - spread, grid) + 1] ?? 0;
     const blueIn = input[sampleIndex(x, y + spread, grid) + 2] ?? 0;
     const luma = 0.2126 * redIn + 0.7152 * greenIn + 0.0722 * blueIn;
-    const red = tone(redIn, luma);
-    const green = tone(greenIn, luma);
-    const blue = tone(blueIn, luma);
+    const red = toned ? tone(redIn, luma) : redIn;
+    const green = toned ? tone(greenIn, luma) : greenIn;
+    const blue = toned ? tone(blueIn, luma) : blueIn;
     if (red === 0 && green === 0 && blue === 0) continue;
     context.globalAlpha = 0.5;
     dot(x, y, cell * 0.5, `rgb(${red} ${green} ${blue})`);
@@ -112,10 +116,11 @@ async function paintCanvas(
   context.fillStyle = "#000";
   context.fillRect(0, 0, width, height);
   context.globalCompositeOperation = "lighter";
-  const dot = dotPainter(context, grid);
+  const stages = options.stages ?? ALL_STAGES;
+  const dot = dotPainter(context, grid, stages.tilt);
   let sliceStart = performance.now();
   for (let row = 0; row < grid.rows; row += 1) {
-    paintRow(context, dot, input, grid, row);
+    paintRow(context, dot, input, grid, row, stages.tone);
     if (performance.now() - sliceStart < SLICE_MS) continue;
     await nextTask();
     if (options.isStale()) return null;
@@ -124,7 +129,7 @@ async function paintCanvas(
   context.globalCompositeOperation = "source-over";
   await nextTask();
   if (options.isStale()) return null;
-  glowPass(target, options.pixelScale, options.createSurface, options.readback);
+  if (stages.glow) glowPass(target, options.pixelScale, options.createSurface, options.readback);
   return target;
 }
 
@@ -136,9 +141,10 @@ export async function paintTriads(target: Surface, options: TriadOptions): Promi
   if (!samples) return null;
   await nextTask();
   if (options.isStale()) return null;
-  const lit = options.gl?.render(samples, grid, glowBlur(options.pixelScale));
+  const stages = options.stages ?? ALL_STAGES;
+  const lit = options.gl?.render(samples, grid, glowBlur(options.pixelScale), stages);
   if (lit) return options.isStale() ? null : lit;
-  const key = JSON.stringify(grid);
+  const key = JSON.stringify([grid, stagesKey(stages)]);
   const kept = options.readback ? undefined : litCache.get(samples);
   if (kept?.key === key) return kept.lit;
   const painted = await paintCanvas(target, samples, grid, options);

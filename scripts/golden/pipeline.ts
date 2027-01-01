@@ -1,6 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { TriadGl } from "@features/tube/gl";
 import type { TubeReply, TubeRequest } from "@features/tube/protocol";
+import type { Stages } from "@features/tube/stages";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 
 import { encodeImage } from "@features/tube/encoders";
@@ -44,6 +45,7 @@ export type RenderOptions = {
   size: Size;
   readback: boolean;
   gl: TriadGl | null;
+  stages?: Stages;
   createSurface?: CreateSurface;
   isStale?: () => boolean;
   target?: Surface;
@@ -117,6 +119,7 @@ export async function renderDirect(options: RenderOptions): Promise<Surface> {
     isStale: options.isStale ?? (() => false),
     readback: options.readback,
     gl: options.gl,
+    stages: options.stages,
   });
   if (!done) throw new Error("renderTube did not render");
   return target;

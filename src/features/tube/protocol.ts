@@ -2,6 +2,7 @@ import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
 import type { SourceInfo } from "@features/tube/source";
+import type { Stages } from "@features/tube/stages";
 import type { Surface } from "@features/tube/surface";
 import type { VideoFailure } from "@features/tube/video";
 import type { EncoderAnswer } from "@features/tube/video-export";
@@ -14,9 +15,9 @@ export type TubeRequest =
   | { type: "warm" }
   | { type: "attach"; canvas: Surface; untreated?: Surface }
   | { type: "load"; job: number; file: Blob }
-  | { type: "render"; job: number; size: RenderSize; time?: number }
-  | { type: "export"; job: number; size: RenderSize; format: ImageType }
-  | { type: "export-video"; job: number; size: RenderSize }
+  | { type: "render"; job: number; size: RenderSize; time?: number; stages?: Stages }
+  | { type: "export"; job: number; size: RenderSize; format: ImageType; stages?: Stages }
+  | { type: "export-video"; job: number; size: RenderSize; stages?: Stages }
   | { type: "probe-video"; job: number; size: ExportSize }
   | { type: "cancel"; job: number }
   | { type: "clear"; job: number };

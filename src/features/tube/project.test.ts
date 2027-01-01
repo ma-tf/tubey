@@ -60,3 +60,19 @@ describe("homography", () => {
     }
   });
 });
+
+describe("Tilt switched off", () => {
+  it("leaves every point and size where it was", () => {
+    const project = tubeProjector(600, 400, false);
+
+    expect(place(project, 0, 0)).toEqual({ x: 0, y: 0, scale: 1 });
+    expect(place(project, 600, 400)).toEqual({ x: 600, y: 400, scale: 1 });
+    expect(place(project, 123, 45)).toEqual({ x: 123, y: 45, scale: 1 });
+  });
+
+  it("is its own inverse", () => {
+    const flat = tubeHomography(600, false);
+
+    expect(invertHomography(flat).map((value) => value + 0)).toEqual(flat);
+  });
+});
