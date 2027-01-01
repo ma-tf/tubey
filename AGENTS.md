@@ -1,8 +1,8 @@
 # Agents
 
-Tubey is a standalone React single-page app that gives an image a custom
-post-processing effect. It uses Vite+ (`vp`) for tooling and Tailwind CSS v4
-for styles.
+Tubey is a standalone React single-page app that gives an image or a video a
+custom post-processing effect. It uses Vite+ (`vp`) for tooling and Tailwind
+CSS v4 for styles.
 
 ## Commands
 
@@ -21,12 +21,25 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 
 - `src/features/tube/` — the effect: components, hook, renderer, WebGL2
   shader and the worker (`tube.worker.ts`)
+- `src/features/tube/video-*.ts` — Video: `video-decoder.ts` and
+  `video-encoder.ts` wrap WebCodecs and `mediabunny`; `video-export.ts` holds
+  the Export types and sizing
+- `src/features/tube/export-files.ts`, `export-sweep.ts` — temporary Export
+  files in the origin private file system, and their clean-up
 - `src/components/ui/` — UI components (`button`, `card`, `dialog`,
   `dropdown-menu`, `empty`, `image-comparison`)
 - `src/styles/global.css` — Tailwind entry and theme tokens
 - `src/assets/grain.avif` — grain texture, imported so Vite hashes it
 - `src/assets/examples/` — gallery images, with sources in `CREDITS.md`
 - `scripts/linter-rules/` — custom Oxlint rules
+- `GLOSSARY.md` — the domain terms (Source, Still, Video, Frame, Screen,
+  Export); use them in code, tests, commits and docs. UI copy keeps plain
+  words ("image", "video", "frame")
+- `docs/adr/` — architecture decision records
+
+Video runs only in the worker, through WebCodecs. It has no main-thread
+fallback (`docs/adr/0001-video-through-webcodecs.md`): the local transport
+passes no Video dependencies, so such browsers handle Stills only.
 
 Import through the path aliases (`@/`, `@assets/`, `@components/`,
 `@features/`), not relative paths. The one exception is the worker URL in

@@ -1,8 +1,13 @@
 # Tubey
 
-Gives an image a custom post-processing effect and saves the result.
-Rendering runs in a Web Worker on an `OffscreenCanvas` with a WebGL2 shader, and
-falls back to the main thread when the browser lacks either.
+Gives an image or a video the look of a cathode-ray tube screen and saves the
+result. Rendering runs in a Web Worker on an `OffscreenCanvas` with a WebGL2
+shader. Images fall back to the main thread when the browser lacks either.
+
+Video is decoded and encoded in the worker with WebCodecs and has no main-thread
+fallback: browsers without WebCodecs or worker canvas support handle images
+only. [ADR 0001](docs/adr/0001-video-through-webcodecs.md) records why, and
+[GLOSSARY.md](GLOSSARY.md) defines the project's terms.
 
 ## Getting started
 
