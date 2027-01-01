@@ -30,6 +30,8 @@ export type VideoExport = {
   size: FrameSize;
   treat: (frame: ImageBitmap) => Promise<Surface>;
   file: ExportFile;
+  signal: AbortSignal;
+  onProgress: (progress: number) => void;
 };
 
 export type ExportSound = "copied" | "re-encoded" | "dropped";
@@ -42,11 +44,14 @@ export type ProbeVideo = (source: Blob, size: FrameSize) => Promise<boolean>;
 
 export type VideoChoice = { id: Resolution["id"]; size: FrameSize; available: boolean | undefined };
 
+export type FramesDone = { at: number; frames: number };
+
 const BITS_PER_PIXEL = 0.2;
 const DEFAULT_FRAME_RATE = 30;
 const MAX_FRAME_RATE = 60;
 const MIN_BITRATE = 1_000_000;
 const MAX_BITRATE = 80_000_000;
+const MIN_TIMED_FRAMES = 20;
 
 export async function chooseVideoFormat(
   canEncode: (codec: VideoCodecName) => Promise<boolean>,
@@ -108,4 +113,14 @@ export function rememberFormats(
     }
     return format;
   };
+}
+
+export function timeRemaining(
+  first: FramesDone,
+  latest: FramesDone & { progress: number },
+): number | null {
+  const timed = latest.frames - first.frames;
+  if (timed < MIN_TIMED_FRAMES || !(latest.progress > 0)) return null;
+  const left = latest.frames / Math.min(1, latest.progress) - latest.frames;
+  return (((latest.at - first.at) / timed) * left) / 1000;
 }

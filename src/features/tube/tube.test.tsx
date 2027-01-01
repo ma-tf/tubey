@@ -373,7 +373,7 @@ describe("TubeWorkbench", () => {
 
     reply({ type: "failed", job: request?.job, kind: "export", message: "no" });
 
-    expect(alert()).toBe("The image couldn’t be saved. Try again or choose another format.");
+    expect(alert()).toBe("The video couldn’t be exported. Try again.");
     expect(buttons()).toContain("Save as");
   });
 
@@ -507,6 +507,133 @@ describe("TubeWorkbench", () => {
     expect(sent.find((request) => request.type === "export")).toMatchObject({
       size: { width: 120, height: 90 },
     });
+  });
+
+  const bar = () => container.querySelector("progress");
+  const exportRow = () => container.querySelector("[data-slot=tube-export]");
+  const progress = (job: number | undefined, value: number, frames: number) =>
+    reply({ type: "progress", job, progress: value, frames });
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it("shows a bar and a percentage as a Video Export progresses", () => {
+    loadVideo();
+    expect(bar()).toBeNull();
+
+    const request = saveVideo();
+    expect(bar()?.value).toBe(0);
+    expect(exportRow()?.textContent).toContain("0%");
+
+    progress(request?.job, 0.42, 5);
+    expect(bar()?.value).toBe(0.42);
+    expect(exportRow()?.textContent).toContain("42%");
+    expect(exportRow()?.textContent).not.toContain("left");
+  });
+
+  it("estimates the time remaining once enough Frames have been timed", () => {
+    vi.useFakeTimers({ now: 0 });
+    loadVideo();
+    const request = saveVideo();
+
+    progress(request?.job, 0, 0);
+    vi.setSystemTime(5000);
+    progress(request?.job, 0.01, 1);
+    vi.setSystemTime(13_000);
+    progress(request?.job, 0.1, 21);
+
+    expect(exportRow()?.textContent).toContain("10% · about 1 min left");
+  });
+
+  it("removes the bar and unlocks the controls when the Export finishes", () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+    const request = saveVideo();
+    progress(request?.job, 0.5, 5);
+    expect(scrubber()?.disabled).toBe(true);
+
+    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+
+    expect(bar()).toBeNull();
+    expect(scrubber()?.disabled).toBe(false);
+  });
+
+  it("cancels the Export, returns the controls and downloads nothing", () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+    const request = saveVideo();
+
+    const cancel = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Cancel",
+    );
+    act(() => cancel?.click());
+
+    const sentCancel = sent.at(-1);
+    expect(sentCancel?.type).toBe("cancel");
+    expect(sentCancel?.job).toBeGreaterThan(request?.job ?? 0);
+    expect(buttons()).toEqual(["Downsampled (1×)", "Save as", "Clear"]);
+    expect(bar()).toBeNull();
+    expect(scrubber()?.disabled).toBe(false);
+
+    progress(request?.job, 0.9, 9);
+    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+    reply({ type: "failed", job: request?.job, kind: "export", message: "cancelled" });
+
+    expect(bar()).toBeNull();
+    expect(click).not.toHaveBeenCalled();
+    expect(alert()).toBeUndefined();
+  });
+
+  it("asks before the page is left during a Video Export, and not otherwise", () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+    expect(leave()).toBe(false);
+
+    const request = saveVideo();
+    expect(leave()).toBe(true);
+
+    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+    expect(leave()).toBe(false);
+  });
+
+  it("does not ask before the page is left while a Frame is saved", () => {
+    loadVideo();
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+
+    expect(sent.at(-1)?.type).toBe("export");
+    expect(scrubber()?.disabled).toBe(true);
+    expect(bar()).toBeNull();
+    expect(leave()).toBe(false);
+  });
+
+  it("keeps the Still wording when a Frame cannot be saved", () => {
+    loadVideo();
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+
+    reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no" });
+
+    expect(alert()).toBe("The image couldn’t be saved. Try again or choose another format.");
+  });
+
+  it("stops asking before the page is left once the Source is cleared mid-Export", () => {
+    loadVideo();
+    saveVideo();
+
+    const clear = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "Clear",
+    );
+    act(() => clear?.click());
+
+    expect(sent.at(-1)?.type).toBe("clear");
+    expect(leave()).toBe(false);
   });
 
   it("does not offer Save video for a Still", () => {
@@ -1131,6 +1258,64 @@ describe("TubeScreen", () => {
     scrubTo(12.5);
 
     expect(onSeek).toHaveBeenCalledWith(12.5);
+  });
+
+  it("locks the scrubber, the resolution menu and the Save menu while saving", () => {
+    screen({ saving: true, position: { time: 2, duration: 20 } });
+
+    const [resolution, save, clear] = Array.from(container.querySelectorAll("button"));
+    expect(scrubber()?.disabled).toBe(true);
+    expect(resolution?.disabled).toBe(true);
+    expect(save?.disabled).toBe(true);
+    expect(clear?.disabled).toBe(false);
+    expect(container.querySelector("progress")).toBeNull();
+  });
+
+  it("shows a labelled bar, the percentage and the time remaining for a Video Export", () => {
+    screen({ saving: true, exporting: { progress: 0.427, remaining: 754 } });
+
+    const bar = container.querySelector("progress");
+    expect(bar?.getAttribute("aria-label")).toBe("Video export progress");
+    expect(bar?.value).toBe(0.427);
+    expect(bar?.max).toBe(1);
+    expect(bar?.getAttribute("aria-valuetext")).toBe("42%, about 13 min left");
+    expect(container.querySelector("[data-slot=tube-export]")?.textContent).toBe(
+      "42% · about 13 min leftCancel",
+    );
+  });
+
+  it.each([
+    [20, "less than a minute left"],
+    [95, "about 2 min left"],
+    [3600, "about 1 h left"],
+    [9240, "about 2 h 34 min left"],
+  ])("words %d seconds remaining as %s", (remaining, words) => {
+    screen({ saving: true, exporting: { progress: 0.5, remaining } });
+
+    expect(container.querySelector("progress")?.getAttribute("aria-valuetext")).toBe(
+      `50%, ${words}`,
+    );
+  });
+
+  it("announces the Export in steps of ten per cent", () => {
+    const status = () => container.querySelector("[role=status]")?.textContent;
+
+    screen({ saving: true, exporting: { progress: 0.427, remaining: null } });
+    expect(status()).toBe("Exporting video, 40%");
+    screen({ saving: true, exporting: { progress: 0.499, remaining: null } });
+    expect(status()).toBe("Exporting video, 40%");
+    screen({ saving: true, exporting: { progress: 0.5, remaining: null } });
+    expect(status()).toBe("Exporting video, 50%");
+  });
+
+  it("reports Cancel from the Export bar", () => {
+    const onCancel = vi.fn();
+    const labels = screen({ saving: true, exporting: { progress: 0, remaining: null }, onCancel });
+    expect(labels).toEqual(["Cancel", "Original (3×)", "Saving…", "Clear"]);
+
+    act(() => container.querySelector<HTMLElement>("[data-slot=tube-export] button")?.click());
+
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 
   it("labels the save button while saving", () => {

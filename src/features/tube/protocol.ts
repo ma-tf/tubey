@@ -17,6 +17,7 @@ export type TubeRequest =
   | { type: "export"; job: number; size: RenderSize; format: ImageType }
   | { type: "export-video"; job: number; size: RenderSize }
   | { type: "probe-video"; job: number; size: FrameSize }
+  | { type: "cancel"; job: number }
   | { type: "clear"; job: number };
 
 export type TubeReply =
@@ -24,9 +25,10 @@ export type TubeReply =
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob; silent?: true }
   | { type: "probed"; job: number; size: FrameSize; accepted: boolean }
+  | { type: "progress"; job: number; progress: number; frames: number }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 
-const REPLY_TYPES = new Set(["loaded", "rendered", "exported", "probed", "failed"]);
+const REPLY_TYPES = new Set(["loaded", "rendered", "exported", "probed", "progress", "failed"]);
 
 export function isTubeReply(data: unknown): data is TubeReply {
   if (typeof data !== "object" || data === null) return false;
@@ -36,5 +38,5 @@ export function isTubeReply(data: unknown): data is TubeReply {
 
 export function replyKind(reply: TubeReply): JobKind {
   if (reply.type === "failed") return reply.kind;
-  return reply.type === "exported" ? "export" : "screen";
+  return reply.type === "exported" || reply.type === "progress" ? "export" : "screen";
 }

@@ -35,7 +35,7 @@ import { TubeGallery } from "@features/tube/gallery";
 import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
-import { useTube, type TubeError } from "@features/tube/use-tube";
+import { useTube, type ExportProgress, type TubeError } from "@features/tube/use-tube";
 import { maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
@@ -107,6 +107,46 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+function remainingLabel(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (seconds < 60) return "less than a minute left";
+  if (minutes < 60) return `about ${minutes} min left`;
+  const rest = minutes % 60;
+  return `about ${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""} left`;
+}
+
+function ExportBar({
+  progress,
+  remaining,
+  onCancel,
+}: ExportProgress & { onCancel?: (() => void) | undefined }) {
+  const percent = Math.floor(progress * 100);
+  const left = remaining === null ? null : remainingLabel(remaining);
+  return (
+    <>
+      <div
+        data-slot="tube-export"
+        className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
+      >
+        <progress
+          className="h-2 min-w-0 flex-1 accent-primary"
+          max={1}
+          value={progress}
+          aria-label="Video export progress"
+          aria-valuetext={left ? `${percent}%, ${left}` : `${percent}%`}
+        />
+        <span>{left ? `${percent}% · ${left}` : `${percent}%`}</span>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        Exporting video, {Math.floor(percent / 10) * 10}%
+      </p>
+    </>
+  );
+}
+
 export function TubeScreen({
   canvasRef,
   untreatedRef,
@@ -118,12 +158,14 @@ export function TubeScreen({
   maxExport,
   videoChoices,
   saving,
+  exporting,
   formats,
   resolution,
   onResolutionChange,
   onSeek,
   onSave,
   onSaveVideo,
+  onCancel,
   onClear,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -136,12 +178,14 @@ export function TubeScreen({
   maxExport: ExportSize | null;
   videoChoices?: readonly VideoChoice[] | null | undefined;
   saving: boolean;
+  exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
   resolution: Resolution;
   onResolutionChange: (resolution: Resolution) => void;
   onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
   onSaveVideo?: (() => void) | undefined;
+  onCancel?: (() => void) | undefined;
   onClear: () => void;
 }) {
   const video = source?.kind === "video";
@@ -186,6 +230,7 @@ export function TubeScreen({
               max={position.duration}
               step={SCRUB_STEP}
               value={position.time}
+              disabled={saving}
               aria-label="Position in the video"
               aria-valuetext={`${clock(position.time)} of ${clock(position.duration)}`}
               onChange={(event) => onSeek(Number(event.target.value))}
@@ -195,6 +240,7 @@ export function TubeScreen({
             </span>
           </div>
         )}
+        {exporting && <ExportBar {...exporting} onCancel={onCancel} />}
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
             This is a large image, so it can take a while to process and save.
@@ -287,6 +333,7 @@ export function TubeScreen({
 const errorMessages: Record<TubeError, string> = {
   screen: "That file couldn’t be shown. Try another image or video.",
   export: "The image couldn’t be saved. Try again or choose another format.",
+  video: "The video couldn’t be exported. Try again.",
   size: "This image is too large to save at this resolution. Choose a smaller resolution.",
   unsupported: "This browser can’t open videos. Images still work.",
   undecodable: "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",

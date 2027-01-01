@@ -53,6 +53,7 @@ export function createRenderer(deps: RendererDeps) {
   let videoJob: number | undefined;
   let shownTime: number | undefined;
   let seeking: Promise<void> | undefined;
+  let exporting: AbortController | undefined;
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
@@ -120,6 +121,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const load = async (job: number, file: Blob) => {
     jobs.reset(job);
+    exporting?.abort();
     void grainFor();
     if (sourceKind(file) === "video") return loadVideo(job, file);
     const decoded = await deps.decode(file);
@@ -195,10 +197,17 @@ export function createRenderer(deps: RendererDeps) {
     const target = deps.createSurface(size.width, size.height);
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
     const file = await deps.files.create();
+    const stop = new AbortController();
+    if (jobs.isCurrent("export", job)) {
+      exporting?.abort();
+      exporting = stop;
+    } else stop.abort();
+    let frames = 0;
     const treat = async (frame: ImageBitmap) => {
       try {
         if (!(await draw("export", job, size, target, frame)))
           throw new Error("The export did not render");
+        frames += 1;
         return target;
       } finally {
         frame.close();
@@ -206,7 +215,16 @@ export function createRenderer(deps: RendererDeps) {
     };
     try {
       const frameSize = { width: size.width, height: size.height };
-      const { type, sound } = await deps.exportVideo({ source, size: frameSize, treat, file });
+      const { type, sound } = await deps.exportVideo({
+        source,
+        size: frameSize,
+        treat,
+        file,
+        signal: stop.signal,
+        onProgress: (progress) => {
+          if (jobs.isCurrent("export", job)) deps.post({ type: "progress", job, progress, frames });
+        },
+      });
       file.close();
       if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
       const blob = await deps.files.file(file.name, type);
@@ -236,8 +254,14 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
+  const cancel = (job: number) => {
+    jobs.begin("export", job);
+    exporting?.abort();
+  };
+
   const clear = (job: number) => {
     jobs.reset(job);
+    exporting?.abort();
     replace();
   };
 
@@ -278,6 +302,9 @@ export function createRenderer(deps: RendererDeps) {
         });
       case "probe-video":
         return probe(request.job, request.size);
+      case "cancel":
+        cancel(request.job);
+        return Promise.resolve();
       case "clear":
         return run("screen", request.job, () => clear(request.job));
     }

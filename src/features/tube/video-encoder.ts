@@ -50,7 +50,14 @@ export const probeVideoFile: ProbeVideo = async (source, size) => {
   return (await formatAt(size, bitrate)) !== null;
 };
 
-export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }) => {
+export const exportVideoFile: ExportVideo = async ({
+  source,
+  size,
+  treat,
+  file,
+  signal,
+  onProgress,
+}) => {
   const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(source) });
   try {
     const [track] = await input.getVideoTracks();
@@ -104,7 +111,15 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
     const kept = conversion.utilizedTracks.some((used) => used.id === audio?.id);
     const copied = output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource);
     const sound: ExportSound = kept ? (copied ? "copied" : "re-encoded") : "dropped";
-    await conversion.execute();
+    const cancel = () => void conversion.cancel().catch(() => undefined);
+    signal.addEventListener("abort", cancel);
+    conversion.onProgress = onProgress;
+    try {
+      signal.throwIfAborted();
+      await conversion.execute();
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
     return audio ? { ...format, sound } : format;
   } finally {
     input.dispose();
