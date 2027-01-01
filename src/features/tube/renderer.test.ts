@@ -371,6 +371,46 @@ describe("createRenderer", () => {
     expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob });
   });
 
+  it("exports the Frame on the Screen at the chosen size", async () => {
+    const { frames, openVideo } = video();
+    const { handle, replies, render, blob } = setup({ openVideo });
+    const canvas = surface();
+    await handle({ type: "attach", canvas });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle({ ...exported, size: { width: 120, height: 90, unit: 3 } });
+
+    const [target, input] = render.mock.calls[0] ?? [];
+    expect(target).not.toBe(canvas);
+    expect([target?.width, target?.height]).toEqual([120, 90]);
+    expect(input).toMatchObject({ picture: frames[0], width: 120, height: 90, readback: true });
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob });
+  });
+
+  it("reports a Frame that is too large to export", async () => {
+    const { openVideo } = video();
+    const { handle, replies, render } = setup({
+      openVideo,
+      createSurface: (width, height) => surface(width, height, [0, 0, 0, 0]),
+    });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle(exported);
+
+    expect(replies.at(-1)).toMatchObject({ ...failed, reason: "size" });
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("reports a saved Frame whose size was changed", async () => {
+    const { openVideo } = video();
+    const { handle, replies } = setup({ openVideo, toBlob: async () => png(1, 1) });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle(exported);
+
+    expect(replies.at(-1)).toMatchObject({ ...failed, reason: "size" });
+  });
+
   it("creates the GL renderer once and hands it to every render", async () => {
     const gl = { render: vi.fn(() => null) };
     const createGl = vi.fn(() => gl);

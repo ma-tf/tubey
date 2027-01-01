@@ -227,6 +227,90 @@ describe("TubeWorkbench", () => {
     expect(container.querySelector("input[type=file]")).not.toBeNull();
   });
 
+  it("saves the Frame on the Screen as a picture named after the Video", () => {
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    const request = sent.at(-1);
+    reply({ type: "exported", job: request?.job, blob: new Blob(["png"], { type: "image/png" }) });
+    click.mockRestore();
+
+    expect(request).toMatchObject({
+      type: "export",
+      format: "image/png",
+      size: { width: 120, height: 90 },
+    });
+    expect(names).toEqual(["holiday-frame-tube.png"]);
+  });
+
+  it("names a saved Still after its file alone", () => {
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    reply({
+      type: "exported",
+      job: sent.at(-1)?.job,
+      blob: new Blob(["png"], { type: "image/png" }),
+    });
+    click.mockRestore();
+
+    expect(names).toEqual(["photo-tube.png"]);
+  });
+
+  it("tells the user when a Frame is too large to save", () => {
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
+
+    expect(alert()).toBe(
+      "This image is too large to save at this resolution. Choose a smaller resolution.",
+    );
+  });
+
   it("sends nothing when it mounts", () => {
     workbench();
 
@@ -485,6 +569,57 @@ describe("TubeScreen", () => {
     expect(onSave).not.toHaveBeenCalled();
     act(() => items[2]?.click());
     expect(onSave).toHaveBeenCalledWith("image/webp");
+  });
+
+  it("offers Save frame with every picture format for a Video", () => {
+    const onSave = vi.fn();
+    screen({ source: { kind: "video", width: 40, height: 30 }, onSave });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    const group = document.querySelector("[role=group]");
+    const label = document.getElementById(group?.getAttribute("aria-labelledby") ?? "");
+    const items = Array.from(group?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
+    expect(label?.textContent).toBe("Save frame");
+    expect(items.map((item) => [item.textContent, item.hasAttribute("data-disabled")])).toEqual([
+      ["PNG", false],
+      ["JPEG (not supported)", true],
+      ["WebP", false],
+      ["AVIF (not supported)", true],
+      ["JXL (not supported)", true],
+    ]);
+
+    act(() => items[2]?.click());
+    expect(onSave).toHaveBeenCalledWith("image/webp");
+  });
+
+  it("does not offer Save frame for a Still", () => {
+    screen({ source: { kind: "still", width: 40, height: 30 } });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    expect(document.querySelectorAll("[role=menuitem]")).toHaveLength(5);
+    expect(document.body.textContent).not.toContain("Save frame");
+  });
+
+  it("marks a resolution too large for a Video as it does for a Still", () => {
+    screen({
+      source: { kind: "video", width: 4096, height: 3026 },
+      maxExport: { width: 4096, height: 3026 },
+    });
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Original (3×)12288 × 9078 · too large",
+      "Downsampled (1×)4096 × 3026",
+      "Compact (0.5×)2048 × 1513",
+    ]);
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([true, false, false]);
   });
 
   it("marks the screen busy while it renders", () => {

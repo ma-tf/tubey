@@ -1,5 +1,6 @@
 import type { ImageType } from "@features/tube/formats";
 import type { ExportSize } from "@features/tube/limits";
+import type { SourceKind } from "@features/tube/source";
 import type { ChangeEvent, DragEvent, RefObject } from "react";
 
 import { Button } from "@components/ui/button";
@@ -7,7 +8,9 @@ import { Card, CardContent, CardFooter } from "@components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -112,7 +115,7 @@ export function TubeScreen({
   originalUrl: string | null;
   rendering: boolean;
   large: boolean;
-  source: ExportSize | null;
+  source: (ExportSize & { kind?: SourceKind }) | null;
   maxExport: ExportSize | null;
   saving: boolean;
   formats: readonly ImageType[];
@@ -121,6 +124,15 @@ export function TubeScreen({
   onSave: (format: ImageType) => void;
   onClear: () => void;
 }) {
+  const pictureItems = FORMATS.map(({ type, label }) => {
+    const supported = formats.includes(type);
+    return (
+      <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
+        {supported ? label : `${label} (not supported)`}
+      </DropdownMenuItem>
+    );
+  });
+
   return (
     <Card aria-busy={rendering}>
       <CardContent>
@@ -189,14 +201,14 @@ export function TubeScreen({
               <CaretDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              {FORMATS.map(({ type, label }) => {
-                const supported = formats.includes(type);
-                return (
-                  <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
-                    {supported ? label : `${label} (not supported)`}
-                  </DropdownMenuItem>
-                );
-              })}
+              {source?.kind === "video" ? (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Save frame</DropdownMenuLabel>
+                  {pictureItems}
+                </DropdownMenuGroup>
+              ) : (
+                pictureItems
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={onClear}>
