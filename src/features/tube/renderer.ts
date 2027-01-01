@@ -239,6 +239,7 @@ export function createRenderer(deps: RendererDeps) {
       file.close();
       if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
       const blob = await deps.files.file(file.name, type);
+      if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
       kept = file.name;
       deps.post({
         type: "exported",

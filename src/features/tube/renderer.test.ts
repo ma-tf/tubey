@@ -1029,6 +1029,35 @@ describe("createRenderer exporting a Video", () => {
     expect(events.at(-1)).toBe("remove export-1");
   });
 
+  it.each([
+    ["is cancelled", { type: "cancel", job: 3 }],
+    ["has its Source cleared", { type: "clear", job: 3 }],
+    ["has its Source replaced", { type: "load", job: 3, file: new Blob(["x"]) }],
+  ] as const)(
+    "deletes the temporary file when the Export %s while the file is read back",
+    async (_label, request) => {
+      const gate = deferred();
+      const { handle, replies, files, events, saved } = await loadedVideo({
+        exportVideo: exporter(1).exportVideo,
+      });
+      const reading = deferred();
+      files.file = async () => {
+        reading.resolve();
+        await gate.promise;
+        return saved;
+      };
+
+      const saving = handle(savedVideo);
+      await reading.promise;
+      const interrupting = handle(request);
+      gate.resolve();
+      await Promise.all([saving, interrupting]);
+
+      expect(replies.some((reply) => reply.type === "exported")).toBe(false);
+      expect(events.filter((event) => event === "remove export-1")).toHaveLength(1);
+    },
+  );
+
   it("signals a running Export to stop when the Source is cleared or replaced", async () => {
     const gate = deferred();
     const started: VideoExport[] = [];
