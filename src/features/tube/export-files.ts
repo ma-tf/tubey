@@ -45,6 +45,10 @@ async function directory() {
   return root.getDirectoryHandle(EXPORT_DIRECTORY, { create: true });
 }
 
+async function removeEntry(name: string): Promise<void> {
+  await (await directory()).removeEntry(name);
+}
+
 export const exportFiles: ExportFiles = {
   create: async () => {
     const name = `${EXPORT_FILE_PREFIX}${crypto.randomUUID()}`;
@@ -80,13 +84,14 @@ export const exportFiles: ExportFiles = {
       },
     };
   },
-  file: async (name, type) => {
-    const file = await (await (await directory()).getFileHandle(name)).getFile();
+  read: async (name, type) => {
+    const handle = await (await directory()).getFileHandle(name);
+    const file = await handle.getFile();
     return file.slice(0, file.size, type);
   },
   remove: async (name) => {
     try {
-      await (await directory()).removeEntry(name);
+      await removeEntry(name);
     } finally {
       release(name);
     }
@@ -104,7 +109,7 @@ export function sweepExportFiles(): Promise<void> {
       navigator.locks.request(lockName(name), { ifAvailable: true }, async (lock) => {
         if (lock) await task();
       }),
-    remove: async (name) => (await directory()).removeEntry(name),
+    remove: removeEntry,
   });
 }
 

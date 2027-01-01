@@ -80,17 +80,17 @@ function holdDownload(url: string, file?: string) {
   );
 }
 
-function downloadBlob(blob: Blob, name: string, held?: { file?: string }) {
+function downloadBlob(blob: Blob, name: string, lifetime: "brief" | "held", file?: string) {
   const url = URL.createObjectURL(blob);
   releaseDownload();
-  if (held) holdDownload(url, held.file);
+  if (lifetime === "held") holdDownload(url, file);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
-  if (!held) window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  if (lifetime === "brief") window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function availableSpace(canvas: HTMLCanvasElement) {
@@ -246,8 +246,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           const video = videoFormatFor(reply.blob.type);
           const { extension } = video ?? formatFor(reply.blob.type);
           const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
-          const held = video && { ...(reply.file && { file: reply.file }) };
-          downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`, held);
+          const name = `${fileNameRef.current}${suffix}.${extension}`;
+          downloadBlob(reply.blob, name, video ? "held" : "brief", reply.file);
         } else {
           const video = reply.kind === "export" && exportRef.current !== null;
           if (reply.kind === "screen") settleRender();

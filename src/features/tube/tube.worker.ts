@@ -28,7 +28,8 @@ const probeVideo: ProbeVideo = async (source, size) => {
   return probeVideoFile(source, size);
 };
 
-const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, openVideo, {
+const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, {
+  openVideo,
   exportVideo,
   probeVideo,
   files: exportFiles,

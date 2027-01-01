@@ -7,7 +7,7 @@ import type {
   ExportFiles,
   ExportSound,
   ExportVideo,
-  VideoExport,
+  VideoExportJob,
 } from "@features/tube/video-export";
 
 import { SizeError } from "@features/tube/render";
@@ -757,7 +757,7 @@ function store() {
       count += 1;
       return { name: `export-${count}`, write: vi.fn(), close: () => events.push("close") };
     },
-    file: async (name, type) => {
+    read: async (name, type) => {
       events.push(`file ${name} ${type}`);
       return saved;
     },
@@ -775,7 +775,7 @@ function exporter(count = 3, sound?: ExportSound) {
     (_, index) => ({ width: 40, height: 30, close: () => closed.push(index) }) as ImageBitmap,
   );
   const treated: Surface[] = [];
-  const started: VideoExport[] = [];
+  const started: VideoExportJob[] = [];
   const exportVideo: ExportVideo = async (job) => {
     started.push(job);
     for (const frame of frames) treated.push(await job.treat(frame));
@@ -1041,7 +1041,7 @@ describe("createRenderer exporting a Video", () => {
         exportVideo: exporter(1).exportVideo,
       });
       const reading = deferred();
-      files.file = async () => {
+      files.read = async () => {
         reading.resolve();
         await gate.promise;
         return saved;
@@ -1060,7 +1060,7 @@ describe("createRenderer exporting a Video", () => {
 
   it("signals a running Export to stop when the Source is cleared or replaced", async () => {
     const gate = deferred();
-    const started: VideoExport[] = [];
+    const started: VideoExportJob[] = [];
     const { handle } = await loadedVideo({
       exportVideo: async (job) => {
         started.push(job);

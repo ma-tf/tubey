@@ -101,6 +101,7 @@ export function TubeUpload({
 }
 
 const SCRUB_STEP = 0.05;
+const ROW_CLASS = "mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums";
 
 function clock(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -124,10 +125,7 @@ function ExportBar({
   const left = remaining === null ? null : remainingLabel(remaining);
   return (
     <>
-      <div
-        data-slot="tube-export"
-        className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
-      >
+      <div data-slot="tube-export" className={ROW_CLASS}>
         <progress
           className="h-2 min-w-0 flex-1 accent-primary"
           max={1}
@@ -231,10 +229,7 @@ export function TubeScreen({
           </ImageComparison>
         </div>
         {position && (
-          <div
-            data-slot="tube-scrubber"
-            className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
-          >
+          <div data-slot="tube-scrubber" className={ROW_CLASS}>
             <input
               type="range"
               className="min-w-0 flex-1 accent-primary"

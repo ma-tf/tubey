@@ -20,11 +20,11 @@ export type ExportFile = {
 
 export type ExportFiles = {
   create: () => Promise<ExportFile>;
-  file: (name: string, type: string) => Promise<Blob>;
+  read: (name: string, type: string) => Promise<Blob>;
   remove: (name: string) => Promise<void>;
 };
 
-export type VideoExport = {
+export type VideoExportJob = {
   source: Blob;
   size: ExportSize;
   treat: (frame: ImageBitmap) => Promise<Surface>;
@@ -35,9 +35,9 @@ export type VideoExport = {
 
 export type ExportSound = "copied" | "re-encoded" | "dropped";
 
-export type ExportedVideo = VideoFormat & { sound?: ExportSound };
+export type VideoExportResult = VideoFormat & { sound?: ExportSound };
 
-export type ExportVideo = (job: VideoExport) => Promise<ExportedVideo>;
+export type ExportVideo = (job: VideoExportJob) => Promise<VideoExportResult>;
 
 export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<boolean>;
 
