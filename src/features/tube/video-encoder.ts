@@ -1,11 +1,12 @@
-import type { ExportVideo } from "@features/tube/video-export";
+import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-export";
 import type { StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
-import { chooseVideoFormat, videoBitrate } from "@features/tube/video-export";
+import { rememberFormats, videoBitrate } from "@features/tube/video-export";
 import {
   BlobSource,
   Conversion,
+  EncodedAudioPacketSource,
   Input,
   MATROSKA,
   MP4,
@@ -20,16 +21,52 @@ import {
 } from "mediabunny";
 
 const CHUNK_SIZE = 2 ** 22;
+const FORMATS = [MP4, QTFF, WEBM, MATROSKA];
 
-export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }) => {
+const formatAt = rememberFormats((codec, size, bitrate) =>
+  canEncodeVideo(codec, { ...size, quality: new Quality({ bitrate }) }),
+);
+
+const frameRates = new WeakMap<Blob, Promise<number>>();
+
+async function readFrameRate(source: Blob): Promise<number> {
+  const input = new Input({ formats: FORMATS, source: new BlobSource(source) });
+  try {
+    const [track] = await input.getVideoTracks();
+    if (!track) throw new Error("The file has no video track");
+    return (await track.computeFrameRateMetrics()).bestGuessFrameRate;
+  } finally {
+    input.dispose();
+  }
+}
+
+export const probeVideoFile: ProbeVideo = async (source, size) => {
+  let frameRate = frameRates.get(source);
+  if (!frameRate) {
+    frameRate = readFrameRate(source);
+    frameRates.set(source, frameRate);
+  }
+  const bitrate = videoBitrate(size.width, size.height, await frameRate);
+  return (await formatAt(size, bitrate)) !== null;
+};
+
+export const exportVideoFile: ExportVideo = async ({
+  source,
+  size,
+  treat,
+  file,
+  signal,
+  onProgress,
+}) => {
   const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(source) });
   try {
     const [track] = await input.getVideoTracks();
     if (!track) throw new Error("The file has no video track");
+    const audio = await input.getPrimaryAudioTrack();
     const { bestGuessFrameRate } = await track.computeFrameRateMetrics();
     const bitrate = videoBitrate(size.width, size.height, bestGuessFrameRate);
     const quality = new Quality({ bitrate });
-    const format = await chooseVideoFormat((codec) => canEncodeVideo(codec, { ...size, quality }));
+    const format = await formatAt(size, bitrate);
     if (!format) {
       if ((await canEncodeVideo("avc")) || (await canEncodeVideo("vp9")))
         throw new SizeError("No video encoder accepts this size");
@@ -52,7 +89,7 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
       output,
       showWarnings: false,
       trim: { start: 0 },
-      audio: { discard: true },
+      audio: (candidate) => (candidate.id === audio?.id ? {} : { discard: true }),
       video: (candidate) =>
         candidate.id === track.id
           ? {
@@ -71,8 +108,19 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
           : { discard: true },
     });
     if (!conversion.isValid) throw new Error("This video cannot be exported in this browser");
-    await conversion.execute();
-    return format;
+    const kept = conversion.utilizedTracks.some((used) => used.id === audio?.id);
+    const copied = output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource);
+    const sound: ExportSound = kept ? (copied ? "copied" : "re-encoded") : "dropped";
+    const cancel = () => void conversion.cancel().catch(() => undefined);
+    signal.addEventListener("abort", cancel);
+    conversion.onProgress = onProgress;
+    try {
+      signal.throwIfAborted();
+      await conversion.execute();
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+    return audio ? { ...format, sound } : format;
   } finally {
     input.dispose();
   }

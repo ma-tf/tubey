@@ -2,7 +2,12 @@ import {
   VIDEO_FORMATS,
   chooseVideoFormat,
   evenSize,
+  maxVideoExport,
+  rememberFormats,
+  timeRemaining,
   videoBitrate,
+  videoChoices,
+  videoExportSize,
   videoFormatFor,
 } from "@features/tube/video-export";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -83,5 +88,137 @@ describe("evenSize", () => {
 
   it("never goes below two pixels a side", () => {
     expect(evenSize({ width: 1, height: 0.4 })).toEqual({ width: 2, height: 2 });
+  });
+});
+
+describe("videoExportSize", () => {
+  it("is the size of the Source at 1× and half of it at 0.5×", () => {
+    expect(videoExportSize(1920, 1080, 1)).toEqual({ width: 1920, height: 1080 });
+    expect(videoExportSize(1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
+    expect(videoExportSize(1920, 1080, 3)).toEqual({ width: 5760, height: 3240 });
+  });
+
+  it("has even sides where the scaled Source would be odd", () => {
+    expect(videoExportSize(854, 480, 0.5)).toEqual({ width: 428, height: 240 });
+    expect(videoExportSize(1279, 719, 1)).toEqual({ width: 1280, height: 720 });
+  });
+});
+
+describe("videoChoices", () => {
+  const canvas = { width: 5760, height: 3240 };
+  const upTo = (side: number) => (size: { width: number }) => size.width <= side;
+
+  it("offers every resolution the encoder accepts", () => {
+    expect(videoChoices(1920, 1080, canvas, () => true)).toEqual([
+      { id: "original", size: { width: 5760, height: 3240 }, available: true },
+      { id: "downsampled", size: { width: 1920, height: 1080 }, available: true },
+      { id: "compact", size: { width: 960, height: 540 }, available: true },
+    ]);
+  });
+
+  it("withholds the sizes the encoder rejects", () => {
+    const choices = videoChoices(1920, 1080, canvas, upTo(4096));
+
+    expect(choices.map((choice) => choice.available)).toEqual([false, true, true]);
+  });
+
+  it("withholds a size the canvas cannot hold whatever the encoder says", () => {
+    const choices = videoChoices(1920, 1080, { width: 1920, height: 1080 }, () => true);
+
+    expect(choices.map((choice) => choice.available)).toEqual([false, true, true]);
+  });
+
+  it("does not withhold a size for the pixel that makes an odd side even", () => {
+    const choices = videoChoices(427, 240, { width: 1281, height: 720 }, () => true);
+
+    expect(choices[0]).toEqual({
+      id: "original",
+      size: { width: 1282, height: 720 },
+      available: true,
+    });
+  });
+
+  it("leaves a size undecided until the encoder has answered", () => {
+    const choices = videoChoices(1920, 1080, canvas, (size) =>
+      size.width === 1920 ? true : undefined,
+    );
+
+    expect(choices.map((choice) => choice.available)).toEqual([undefined, true, undefined]);
+  });
+});
+
+describe("maxVideoExport", () => {
+  it("is the largest size a Video Export can be", () => {
+    const choices = videoChoices(1920, 1080, { width: 5760, height: 3240 }, (size) =>
+      size.width > 4096 ? false : size.width === 960 ? undefined : true,
+    );
+
+    expect(maxVideoExport(choices)).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("is nothing while no size is known to work", () => {
+    expect(
+      maxVideoExport(videoChoices(1920, 1080, { width: 9999, height: 9999 }, () => undefined)),
+    ).toBeNull();
+  });
+});
+
+describe("rememberFormats", () => {
+  it("asks the encoder about a size once", async () => {
+    const canEncode = vi.fn(async () => true);
+    const formatAt = rememberFormats(canEncode);
+
+    const first = await formatAt({ width: 1920, height: 1080 }, 5_000_000);
+    const second = await formatAt({ width: 1920, height: 1080 }, 5_000_000);
+
+    expect(first).toBe(VIDEO_FORMATS[0]);
+    expect(second).toBe(first);
+    expect(canEncode.mock.calls).toEqual([["avc", { width: 1920, height: 1080 }, 5_000_000]]);
+  });
+
+  it("asks again for another size", async () => {
+    const canEncode = vi.fn(async (_codec: string, size: { width: number }) => size.width < 4000);
+    const formatAt = rememberFormats(canEncode);
+
+    expect(await formatAt({ width: 1920, height: 1080 }, 5_000_000)).toBe(VIDEO_FORMATS[0]);
+    expect(await formatAt({ width: 5760, height: 3240 }, 5_000_000)).toBeNull();
+  });
+
+  it("falls back to WebM for a size only VP9 accepts", async () => {
+    const formatAt = rememberFormats(async (codec, size) => codec === "vp9" || size.width <= 4096);
+
+    expect((await formatAt({ width: 5760, height: 3240 }, 1))?.extension).toBe("webm");
+    expect((await formatAt({ width: 1920, height: 1080 }, 1))?.extension).toBe("mp4");
+  });
+
+  it("asks again after the encoder fails to answer", async () => {
+    const canEncode = vi
+      .fn<() => Promise<boolean>>()
+      .mockRejectedValueOnce(new Error("busy"))
+      .mockResolvedValue(true);
+    const formatAt = rememberFormats(canEncode);
+
+    await expect(formatAt({ width: 2, height: 2 }, 1)).rejects.toThrow("busy");
+    expect(await formatAt({ width: 2, height: 2 }, 1)).toBe(VIDEO_FORMATS[0]);
+  });
+});
+
+describe("timeRemaining", () => {
+  const first = { at: 1000, frames: 1 };
+
+  it("spreads the time each Frame has taken over the Frames still to do", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 0.25 })).toBe(25.2);
+  });
+
+  it("makes no estimate until twenty Frames have been timed", () => {
+    expect(timeRemaining(first, { at: 8600, frames: 20, progress: 0.25 })).toBeNull();
+  });
+
+  it("makes no estimate while no progress is known", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 0 })).toBeNull();
+  });
+
+  it("has nothing left once the Export is complete", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 1 })).toBe(0);
   });
 });

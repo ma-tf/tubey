@@ -1,6 +1,6 @@
 import type { TubeRequest } from "@features/tube/protocol";
 import type { OpenVideo } from "@features/tube/video";
-import type { ExportVideo } from "@features/tube/video-export";
+import type { ExportVideo, ProbeVideo } from "@features/tube/video-export";
 
 import { exportFiles, sweepExportFiles } from "@features/tube/export-files";
 import { createTubeRenderer } from "@features/tube/renderer";
@@ -21,8 +21,15 @@ const exportVideo: ExportVideo = async (job) => {
   return exportVideoFile(job);
 };
 
+const probeVideo: ProbeVideo = async (source, size) => {
+  if (typeof VideoEncoder === "undefined") return false;
+  const { probeVideoFile } = await import("@features/tube/video-encoder");
+  return probeVideoFile(source, size);
+};
+
 const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, openVideo, {
   exportVideo,
+  probeVideo,
   files: exportFiles,
 });
 

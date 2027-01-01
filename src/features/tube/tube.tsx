@@ -1,6 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { ExportSize } from "@features/tube/limits";
 import type { SourceKind } from "@features/tube/source";
+import type { VideoChoice } from "@features/tube/video-export";
 import type { ChangeEvent, DragEvent, RefObject } from "react";
 
 import { Button } from "@components/ui/button";
@@ -34,7 +35,8 @@ import { TubeGallery } from "@features/tube/gallery";
 import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
-import { useTube, type TubeError } from "@features/tube/use-tube";
+import { useTube, type ExportProgress, type TubeError } from "@features/tube/use-tube";
+import { maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 
@@ -105,6 +107,46 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
+function remainingLabel(seconds: number): string {
+  const minutes = Math.round(seconds / 60);
+  if (seconds < 60) return "less than a minute left";
+  if (minutes < 60) return `about ${minutes} min left`;
+  const rest = minutes % 60;
+  return `about ${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""} left`;
+}
+
+function ExportBar({
+  progress,
+  remaining,
+  onCancel,
+}: ExportProgress & { onCancel?: (() => void) | undefined }) {
+  const percent = Math.floor(progress * 100);
+  const left = remaining === null ? null : remainingLabel(remaining);
+  return (
+    <>
+      <div
+        data-slot="tube-export"
+        className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
+      >
+        <progress
+          className="h-2 min-w-0 flex-1 accent-primary"
+          max={1}
+          value={progress}
+          aria-label="Video export progress"
+          aria-valuetext={left ? `${percent}%, ${left}` : `${percent}%`}
+        />
+        <span>{left ? `${percent}% · ${left}` : `${percent}%`}</span>
+        <Button variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+      <p role="status" className="sr-only">
+        Exporting video, {Math.floor(percent / 10) * 10}%
+      </p>
+    </>
+  );
+}
+
 export function TubeScreen({
   canvasRef,
   untreatedRef,
@@ -114,13 +156,16 @@ export function TubeScreen({
   source,
   position,
   maxExport,
+  videoChoices,
   saving,
+  exporting,
   formats,
   resolution,
   onResolutionChange,
   onSeek,
   onSave,
   onSaveVideo,
+  onCancel,
   onClear,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -131,16 +176,22 @@ export function TubeScreen({
   source: (ExportSize & { kind?: SourceKind }) | null;
   position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
+  videoChoices?: readonly VideoChoice[] | null | undefined;
   saving: boolean;
+  exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
   resolution: Resolution;
   onResolutionChange: (resolution: Resolution) => void;
   onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
   onSaveVideo?: (() => void) | undefined;
+  onCancel?: (() => void) | undefined;
   onClear: () => void;
 }) {
   const video = source?.kind === "video";
+  const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
+  const videoFits = videoChoice ? videoChoice.available : true;
+  const maxOutput = videoChoices ? maxVideoExport(videoChoices) : maxExport;
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
     return (
@@ -179,6 +230,7 @@ export function TubeScreen({
               max={position.duration}
               step={SCRUB_STEP}
               value={position.time}
+              disabled={saving}
               aria-label="Position in the video"
               aria-valuetext={`${clock(position.time)} of ${clock(position.duration)}`}
               onChange={(event) => onSeek(Number(event.target.value))}
@@ -188,14 +240,16 @@ export function TubeScreen({
             </span>
           </div>
         )}
+        {exporting && <ExportBar {...exporting} onCancel={onCancel} />}
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
             This is a large image, so it can take a while to process and save.
           </p>
         )}
-        {maxExport && (
+        {maxOutput && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Maximum output: {maxExport.width} × {maxExport.height} px
+            Maximum {videoChoices ? "video output" : "output"}: {maxOutput.width} ×{" "}
+            {maxOutput.height} px
           </p>
         )}
       </CardContent>
@@ -213,6 +267,17 @@ export function TubeScreen({
                     ? exportSize(source.width, source.height, option.scale)
                     : null;
                   const tooLarge = size !== null && maxExport !== null && !fits(size, maxExport);
+                  const choice = videoChoices?.find(({ id }) => id === option.id);
+                  const differs =
+                    choice &&
+                    (choice.size.width !== size?.width || choice.size.height !== size.height);
+                  const note = tooLarge
+                    ? " · too large"
+                    : choice?.available === false
+                      ? " · too large for video"
+                      : differs
+                        ? ` · video ${choice.size.width} × ${choice.size.height}`
+                        : "";
                   return (
                     <DropdownMenuRadioItem
                       key={option.id}
@@ -225,7 +290,7 @@ export function TubeScreen({
                         {size && (
                           <span className="text-xs text-muted-foreground">
                             {size.width} × {size.height}
-                            {tooLarge ? " · too large" : ""}
+                            {note}
                           </span>
                         )}
                       </span>
@@ -249,7 +314,11 @@ export function TubeScreen({
               ) : (
                 pictureItems
               )}
-              {onSaveVideo && <DropdownMenuItem onClick={onSaveVideo}>Save video</DropdownMenuItem>}
+              {onSaveVideo && (
+                <DropdownMenuItem disabled={!videoFits} onClick={onSaveVideo}>
+                  {videoFits === false ? "Save video (too large)" : "Save video"}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={onClear}>
@@ -264,6 +333,7 @@ export function TubeScreen({
 const errorMessages: Record<TubeError, string> = {
   screen: "That file couldn’t be shown. Try another image or video.",
   export: "The image couldn’t be saved. Try again or choose another format.",
+  video: "The video couldn’t be exported. Try again.",
   size: "This image is too large to save at this resolution. Choose a smaller resolution.",
   unsupported: "This browser can’t open videos. Images still work.",
   undecodable: "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",
@@ -271,11 +341,16 @@ const errorMessages: Record<TubeError, string> = {
 };
 
 export function TubeWorkbench() {
-  const { onFile, warm, error, ...screen } = useTube();
+  const { onFile, warm, error, silent, ...screen } = useTube();
 
   return (
     <>
       {screen.source ? <TubeScreen {...screen} /> : <TubeUpload onFile={onFile} onIntent={warm} />}
+      {silent && (
+        <p data-slot="tube-notice" role="status" className="text-sm text-muted-foreground">
+          The video was saved without sound. This browser can’t copy or encode its audio.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessages[error]}

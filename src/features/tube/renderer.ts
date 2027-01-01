@@ -5,7 +5,7 @@ import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@feature
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 import type { OpenVideo, OpenedVideo } from "@features/tube/video";
-import type { ExportFiles, ExportVideo } from "@features/tube/video-export";
+import type { ExportFiles, ExportVideo, FrameSize, ProbeVideo } from "@features/tube/video-export";
 
 import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
@@ -24,6 +24,7 @@ export type RendererDeps = {
   decode: (file: Blob) => Promise<ImageBitmap>;
   openVideo?: OpenVideo;
   exportVideo?: ExportVideo;
+  probeVideo?: ProbeVideo;
   files?: ExportFiles;
   grain: () => Promise<ImageBitmap | undefined>;
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
@@ -49,6 +50,7 @@ export function createRenderer(deps: RendererDeps) {
   let picture: ImageBitmap | undefined;
   let video: OpenedVideo | undefined;
   let videoFile: Blob | undefined;
+  let videoJob: number | undefined;
   let shownTime: number | undefined;
   let seeking: Promise<void> | undefined;
   let kept: string | undefined;
@@ -58,6 +60,7 @@ export function createRenderer(deps: RendererDeps) {
     kept = undefined;
     if (name) await deps.files?.remove(name).catch(() => undefined);
   };
+  let exporting: AbortController | undefined;
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
@@ -117,6 +120,7 @@ export function createRenderer(deps: RendererDeps) {
       return opened.close();
     }
     replace(frame, opened, file);
+    videoJob = job;
     shownTime = time;
     const { width, height, duration } = opened;
     deps.post({ type: "loaded", job, kind: "video", width, height, duration, time });
@@ -124,6 +128,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const load = async (job: number, file: Blob) => {
     jobs.reset(job);
+    exporting?.abort();
     void grainFor();
     await discard();
     if (sourceKind(file) === "video") return loadVideo(job, file);
@@ -203,10 +208,17 @@ export function createRenderer(deps: RendererDeps) {
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
     await discarded;
     const file = await deps.files.create();
+    const stop = new AbortController();
+    if (jobs.isCurrent("export", job)) {
+      exporting?.abort();
+      exporting = stop;
+    } else stop.abort();
+    let frames = 0;
     const treat = async (frame: ImageBitmap) => {
       try {
         if (!(await draw("export", job, size, target, frame)))
           throw new Error("The export did not render");
+        frames += 1;
         return target;
       } finally {
         frame.close();
@@ -214,17 +226,41 @@ export function createRenderer(deps: RendererDeps) {
     };
     try {
       const frameSize = { width: size.width, height: size.height };
-      const { type } = await deps.exportVideo({ source, size: frameSize, treat, file });
+      const { type, sound } = await deps.exportVideo({
+        source,
+        size: frameSize,
+        treat,
+        file,
+        signal: stop.signal,
+        onProgress: (progress) => {
+          if (jobs.isCurrent("export", job)) deps.post({ type: "progress", job, progress, frames });
+        },
+      });
       file.close();
       if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
       const blob = await deps.files.file(file.name, type);
       kept = file.name;
-      deps.post({ type: "exported", job, blob, file: file.name });
+      deps.post({
+        type: "exported",
+        job,
+        blob,
+        file: file.name,
+        ...(sound === "dropped" && { silent: true }),
+      });
     } catch (error) {
       file.close();
       await deps.files.remove(file.name).catch(() => undefined);
       throw error;
     }
+  };
+
+  const probe = async (job: number, size: FrameSize) => {
+    const source = videoFile;
+    if (!source || videoJob !== job) return;
+    const asking = deps.probeVideo ?? (async () => false);
+    const accepted = await asking(source, evenSize(size)).catch(() => false);
+    if (videoFile === source && videoJob === job)
+      deps.post({ type: "probed", job, size, accepted });
   };
 
   const warm = () => {
@@ -236,8 +272,14 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
+  const cancel = (job: number) => {
+    jobs.begin("export", job);
+    exporting?.abort();
+  };
+
   const clear = (job: number) => {
     jobs.reset(job);
+    exporting?.abort();
     replace();
     return discard();
   };
@@ -277,6 +319,11 @@ export function createRenderer(deps: RendererDeps) {
           const size = { ...request.size, ...evenSize(request.size) };
           return exportFrames(request.job, size);
         });
+      case "probe-video":
+        return probe(request.job, request.size);
+      case "cancel":
+        cancel(request.job);
+        return Promise.resolve();
       case "clear":
         return run("screen", request.job, () => clear(request.job));
     }
@@ -287,7 +334,7 @@ export function createTubeRenderer(
   post: RendererDeps["post"],
   createSurface: CreateSurface,
   openVideo?: OpenVideo,
-  videoExport?: Required<Pick<RendererDeps, "exportVideo" | "files">>,
+  videoExport?: Required<Pick<RendererDeps, "exportVideo" | "probeVideo" | "files">>,
 ) {
   return createRenderer({
     post,
