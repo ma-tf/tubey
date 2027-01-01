@@ -46,6 +46,7 @@ export type RenderOptions = {
   readback: boolean;
   gl: TriadGl | null;
   stages?: Stages;
+  grainSeed?: number;
   createSurface?: CreateSurface;
   isStale?: () => boolean;
   target?: Surface;
@@ -120,6 +121,7 @@ export async function renderDirect(options: RenderOptions): Promise<Surface> {
     readback: options.readback,
     gl: options.gl,
     stages: options.stages,
+    grainSeed: options.grainSeed,
   });
   if (!done) throw new Error("renderTube did not render");
   return target;

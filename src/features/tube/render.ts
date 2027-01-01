@@ -39,6 +39,7 @@ export type RenderInput = {
   readback: boolean;
   gl?: TriadGl | null | undefined;
   stages?: Stages | undefined;
+  grainSeed?: number | undefined;
 };
 
 export function flatWidth(outputWidth: number, compositionWidth: number, cell: number): number {
@@ -57,6 +58,7 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
     source: input.picture,
     grain: stages.grain ? input.grain : undefined,
     stages,
+    grainSeed: input.grainSeed,
     width,
     height,
     pixelScale: flatWidth(input.width, width, SOURCE_CELL) / width,

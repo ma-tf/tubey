@@ -25,6 +25,7 @@ export type TriadOptions = {
   readback: boolean;
   gl?: TriadGl | null | undefined;
   stages?: Stages | undefined;
+  grainSeed?: number | undefined;
 };
 
 type Dot = (x: number, y: number, radius: number, colour: string) => void;
@@ -36,14 +37,43 @@ export function grainRect(columns: number, rows: number, grain: Size) {
   return { x: (columns - width) / 2, y: (rows - height) / 2, width, height };
 }
 
+const GRAIN_ZOOM = 0.5;
+
+function scramble(seed: number) {
+  let state = Math.imul(seed | 0, 0x9e3779b1) ^ 0x85ebca6b;
+  return () => {
+    state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d);
+    state = Math.imul(state ^ (state >>> 12), 0x297a2d39);
+    state ^= state >>> 15;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+}
+
+export function grainPlacement(columns: number, rows: number, grain: Size, seed?: number) {
+  const rect = grainRect(columns, rows, grain);
+  if (seed === undefined) return { ...rect, flipX: false, flipY: false };
+  const next = scramble(seed);
+  const zoom = 1 + next() * GRAIN_ZOOM;
+  const width = rect.width * zoom;
+  const height = rect.height * zoom;
+  return {
+    x: (columns - width) * next(),
+    y: (rows - height) * next(),
+    width,
+    height,
+    flipX: next() < 0.5,
+    flipY: next() < 0.5,
+  };
+}
+
 const sampleCache = new WeakMap<
   object,
   { grain: ImageBitmap | undefined; key: string; samples: Surface }
 >();
 
-function drawSamples({ source, grain, createSurface }: TriadOptions, grid: TriadGrid) {
+function drawSamples({ source, grain, grainSeed, createSurface }: TriadOptions, grid: TriadGrid) {
   const { sampleColumns, sampleRows } = grid;
-  const key = `${sampleColumns}x${sampleRows}`;
+  const key = `${sampleColumns}x${sampleRows}:${grain ? (grainSeed ?? "") : ""}`;
   const cached = sampleCache.get(source);
   if (cached?.key === key && cached.grain === grain) return cached.samples;
   const samples = createSurface(sampleColumns, sampleRows);
@@ -51,9 +81,14 @@ function drawSamples({ source, grain, createSurface }: TriadOptions, grid: Triad
   if (!context) return null;
   context.drawImage(source, 0, 0, sampleColumns, sampleRows);
   if (grain) {
-    const rect = grainRect(sampleColumns, sampleRows, grain);
+    const placed = grainPlacement(sampleColumns, sampleRows, grain, grainSeed);
     context.globalCompositeOperation = "screen";
-    context.drawImage(grain, rect.x, rect.y, rect.width, rect.height);
+    if (placed.flipX || placed.flipY) {
+      context.translate(placed.flipX ? sampleColumns : 0, placed.flipY ? sampleRows : 0);
+      context.scale(placed.flipX ? -1 : 1, placed.flipY ? -1 : 1);
+    }
+    context.drawImage(grain, placed.x, placed.y, placed.width, placed.height);
+    context.setTransform(1, 0, 0, 1, 0, 0);
   }
   sampleCache.set(source, { grain, key, samples });
   return samples;

@@ -21,6 +21,7 @@ type DirectSpec = {
   slow?: boolean;
   fails?: string;
   without?: readonly StageId[];
+  grainSeed?: number;
 };
 
 type TriadsSpec = { source: SourceName; gl: boolean; grain: boolean; pixelScale: number };
@@ -80,7 +81,8 @@ function directId(spec: DirectSpec): string {
   const route = spec.gl ? "gl" : spec.faults?.filter === true ? "cpu-scaled" : "cpu";
   const grain = spec.grain ? "grain" : "plain";
   const without = spec.without ? `/without-${spec.without.join("-")}` : "";
-  return `direct/${spec.source}/${route}/${grain}/${spec.mode}-${sizeLabel(spec.size)}${without}`;
+  const seed = spec.grainSeed === undefined ? "" : `/grain-seed-${spec.grainSeed}`;
+  return `direct/${spec.source}/${route}/${grain}/${spec.mode}-${sizeLabel(spec.size)}${without}${seed}`;
 }
 
 function direct(spec: DirectSpec): Case {
@@ -241,6 +243,14 @@ function stagesMatrix(): Case[] {
   return choices.flatMap((without) =>
     [true, false].map((gl) =>
       direct({ source: "small", gl, grain: true, mode: "export", size: SMALL_FULL, without }),
+    ),
+  );
+}
+
+function grainMatrix(): Case[] {
+  return [1, 2].flatMap((grainSeed) =>
+    [true, false].map((gl) =>
+      direct({ source: "small", gl, grain: true, mode: "export", size: SMALL_FULL, grainSeed }),
     ),
   );
 }
@@ -484,6 +494,7 @@ export const CASES: Case[] = [
   ...photoMatrix(),
   ...fallbackMatrix(),
   ...stagesMatrix(),
+  ...grainMatrix(),
   ...triadsMatrix(),
   ...protocolMatrix(),
   ...encodeMatrix(),

@@ -34,6 +34,8 @@ export type RendererDeps = {
   createGl?: () => TriadGl | null;
 };
 
+const timeSeed = (time: number) => Math.round(time * 1000);
+
 function failureReason(error: unknown): FailureReason | undefined {
   if (error instanceof SizeError) return "size";
   return error instanceof VideoError ? error.reason : undefined;
@@ -93,6 +95,7 @@ export function createRenderer(deps: RendererDeps) {
     target: Surface,
     stages: Stages | undefined,
     current = picture,
+    grainSeed = video && shownTime !== undefined ? timeSeed(shownTime) : undefined,
   ) => {
     if (!current) return false;
     const input = {
@@ -103,6 +106,7 @@ export function createRenderer(deps: RendererDeps) {
       readback: kind === "export",
       gl: glFor(),
       stages,
+      grainSeed,
       isStale: () => !jobs.isCurrent(kind, job),
     };
     const drawn = !input.isStale() && (await render(target, input)) && !input.isStale();
@@ -175,7 +179,8 @@ export function createRenderer(deps: RendererDeps) {
     if (!canvas) throw new Error("No canvas is attached");
     const frame = time === undefined ? undefined : await frameFor(job, time);
     try {
-      if (!(await draw("screen", job, size, canvas, stages, frame ?? picture)))
+      const seed = frame && time !== undefined ? timeSeed(time) : undefined;
+      if (!(await draw("screen", job, size, canvas, stages, frame ?? picture, seed)))
         throw new Error("The screen did not render");
     } catch (error) {
       frame?.close();
@@ -227,7 +232,7 @@ export function createRenderer(deps: RendererDeps) {
     let frames = 0;
     const treat = async (frame: ImageBitmap) => {
       try {
-        if (!(await draw("export", job, size, target, stages, frame)))
+        if (!(await draw("export", job, size, target, stages, frame, frames)))
           throw new Error("The export did not render");
         frames += 1;
         return target;

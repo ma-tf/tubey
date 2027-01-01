@@ -120,6 +120,7 @@ const runDirect: Runner<"direct"> = async (entry, keep) => {
     readback,
     gl,
     ...(stages && { stages }),
+    ...(entry.grainSeed !== undefined && { grainSeed: entry.grainSeed }),
   });
   if (entry.fails !== undefined) return expectFailure(entry.id, entry.fails, rendering);
   const target = await rendering;

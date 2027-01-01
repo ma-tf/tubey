@@ -1357,3 +1357,45 @@ describe("Stages", () => {
     expect(render.mock.calls.at(-1)?.[1].stages).toBeUndefined();
   });
 });
+
+describe("Grain across the Frames of a Video", () => {
+  const seeds = (render: { mock: { calls: [unknown, RenderInput][] } }) =>
+    render.mock.calls.map(([, input]) => input.grainSeed);
+
+  it("leaves the Grain of a Still where it always is", async () => {
+    const { handle, render } = await loaded();
+
+    await handle({ type: "render", job: 2, size });
+    await handle({ type: "export", job: 3, size, format: "image/png" });
+
+    expect(seeds(render)).toEqual([undefined, undefined]);
+  });
+
+  it("places the Grain by the time of the Frame on the Screen", async () => {
+    const { handle, render } = await loadedVideo();
+
+    await handle({ type: "render", job: 2, size, time: 2 });
+    await handle({ type: "render", job: 3, size, time: 12.5 });
+    await handle({ type: "render", job: 4, size, time: 12.5 });
+
+    expect(seeds(render)).toEqual([2000, 12500, 12500]);
+  });
+
+  it("saves a Frame with the Grain the Screen shows for it", async () => {
+    const { handle, render } = await loadedVideo();
+    await handle({ type: "render", job: 2, size, time: 12.5 });
+
+    await handle({ type: "export", job: 3, size, format: "image/png" });
+
+    expect(seeds(render)).toEqual([12500, 12500]);
+  });
+
+  it("places the Grain differently on every Frame of a Video Export", async () => {
+    const { exportVideo } = exporter();
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "export-video", job: 2, size });
+
+    expect(seeds(render)).toEqual([0, 1, 2]);
+  });
+});
