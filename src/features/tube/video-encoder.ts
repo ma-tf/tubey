@@ -1,8 +1,8 @@
-import type { ExportSound, ExportVideo } from "@features/tube/video-export";
+import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-export";
 import type { StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
-import { chooseVideoFormat, videoBitrate } from "@features/tube/video-export";
+import { rememberFormats, videoBitrate } from "@features/tube/video-export";
 import {
   BlobSource,
   Conversion,
@@ -21,6 +21,34 @@ import {
 } from "mediabunny";
 
 const CHUNK_SIZE = 2 ** 22;
+const FORMATS = [MP4, QTFF, WEBM, MATROSKA];
+
+const formatAt = rememberFormats((codec, size, bitrate) =>
+  canEncodeVideo(codec, { ...size, quality: new Quality({ bitrate }) }),
+);
+
+const frameRates = new WeakMap<Blob, Promise<number>>();
+
+async function readFrameRate(source: Blob): Promise<number> {
+  const input = new Input({ formats: FORMATS, source: new BlobSource(source) });
+  try {
+    const [track] = await input.getVideoTracks();
+    if (!track) throw new Error("The file has no video track");
+    return (await track.computeFrameRateMetrics()).bestGuessFrameRate;
+  } finally {
+    input.dispose();
+  }
+}
+
+export const probeVideoFile: ProbeVideo = async (source, size) => {
+  let frameRate = frameRates.get(source);
+  if (!frameRate) {
+    frameRate = readFrameRate(source);
+    frameRates.set(source, frameRate);
+  }
+  const bitrate = videoBitrate(size.width, size.height, await frameRate);
+  return (await formatAt(size, bitrate)) !== null;
+};
 
 export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }) => {
   const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(source) });
@@ -31,7 +59,7 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
     const { bestGuessFrameRate } = await track.computeFrameRateMetrics();
     const bitrate = videoBitrate(size.width, size.height, bestGuessFrameRate);
     const quality = new Quality({ bitrate });
-    const format = await chooseVideoFormat((codec) => canEncodeVideo(codec, { ...size, quality }));
+    const format = await formatAt(size, bitrate);
     if (!format) {
       if ((await canEncodeVideo("avc")) || (await canEncodeVideo("vp9")))
         throw new SizeError("No video encoder accepts this size");

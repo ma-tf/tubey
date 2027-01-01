@@ -1,5 +1,7 @@
 import type { Surface } from "@features/tube/surface";
 
+import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
+
 export const VIDEO_FORMATS = [
   { type: "video/mp4", extension: "mp4", codec: "avc" },
   { type: "video/webm", extension: "webm", codec: "vp9" },
@@ -36,6 +38,10 @@ export type ExportedVideo = VideoFormat & { sound?: ExportSound };
 
 export type ExportVideo = (job: VideoExport) => Promise<ExportedVideo>;
 
+export type ProbeVideo = (source: Blob, size: FrameSize) => Promise<boolean>;
+
+export type VideoChoice = { id: Resolution["id"]; size: FrameSize; available: boolean | undefined };
+
 const BITS_PER_PIXEL = 0.2;
 const DEFAULT_FRAME_RATE = 30;
 const MAX_FRAME_RATE = 60;
@@ -64,4 +70,42 @@ export function videoBitrate(width: number, height: number, frameRate: number): 
 export function evenSize(size: FrameSize): FrameSize {
   const even = (side: number) => Math.max(2, Math.round(side / 2) * 2);
   return { width: even(size.width), height: even(size.height) };
+}
+
+export function videoExportSize(width: number, height: number, scale: number): FrameSize {
+  return evenSize(exportSize(width, height, scale));
+}
+
+export function videoChoices(
+  width: number,
+  height: number,
+  limit: FrameSize,
+  accepted: (size: FrameSize) => boolean | undefined,
+): VideoChoice[] {
+  return RESOLUTIONS.map(({ id, scale }) => {
+    const frame = exportSize(width, height, scale);
+    const size = evenSize(frame);
+    const backed = frame.width <= limit.width && frame.height <= limit.height;
+    return { id, size, available: backed ? accepted(size) : false };
+  });
+}
+
+export function maxVideoExport(choices: readonly VideoChoice[]): FrameSize | null {
+  return choices.find((choice) => choice.available)?.size ?? null;
+}
+
+export function rememberFormats(
+  canEncode: (codec: VideoCodecName, size: FrameSize, bitrate: number) => Promise<boolean>,
+) {
+  const known = new Map<string, Promise<VideoFormat | null>>();
+  return (size: FrameSize, bitrate: number): Promise<VideoFormat | null> => {
+    const key = `${size.width}x${size.height}@${bitrate}`;
+    let format = known.get(key);
+    if (!format) {
+      format = chooseVideoFormat((codec) => canEncode(codec, size, bitrate));
+      known.set(key, format);
+      format.catch(() => known.delete(key));
+    }
+    return format;
+  };
 }

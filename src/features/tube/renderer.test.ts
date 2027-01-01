@@ -958,3 +958,95 @@ describe("createRenderer exporting a Video", () => {
     expect(replies.at(-1)).toMatchObject(failed);
   });
 });
+
+describe("createRenderer probing Video Export sizes", () => {
+  const asked = { width: 120, height: 90 };
+  const probe = { type: "probe-video", job: 1, size: asked } as const;
+
+  it("reports a size the encoder accepts for the Video", async () => {
+    const probeVideo = vi.fn(async () => true);
+    const { handle, replies } = await loadedVideo({ probeVideo });
+
+    await handle(probe);
+
+    expect(probeVideo).toHaveBeenCalledWith(clip, asked);
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: true });
+  });
+
+  it("reports a size the encoder rejects", async () => {
+    const { handle, replies } = await loadedVideo({ probeVideo: async () => false });
+
+    await handle(probe);
+
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: false });
+  });
+
+  it("asks about the even size a Video Export would have", async () => {
+    const probeVideo = vi.fn(async () => true);
+    const { handle, replies } = await loadedVideo({ probeVideo });
+
+    await handle({ ...probe, size: { width: 427, height: 239 } });
+
+    expect(probeVideo).toHaveBeenCalledWith(clip, { width: 428, height: 240 });
+    expect(replies.at(-1)).toMatchObject({ size: { width: 427, height: 239 }, accepted: true });
+  });
+
+  it("reports a size as rejected when the encoder cannot be asked", async () => {
+    const failing = await loadedVideo({
+      probeVideo: async () => {
+        throw new Error("no encoder");
+      },
+    });
+    const without = await loadedVideo();
+
+    await failing.handle(probe);
+    await without.handle(probe);
+
+    expect(failing.replies.at(-1)).toMatchObject({ type: "probed", accepted: false });
+    expect(without.replies.at(-1)).toMatchObject({ type: "probed", accepted: false });
+  });
+
+  it("says nothing about a Video that is no longer the Source", async () => {
+    const probeVideo = vi.fn(async () => true);
+    const { handle, replies } = await loadedVideo({ probeVideo });
+    await handle({ type: "load", job: 2, file: clip });
+    const before = replies.length;
+
+    await handle(probe);
+
+    expect(probeVideo).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(before);
+  });
+
+  it("drops an answer that arrives after the Source has changed", async () => {
+    const gate = deferred();
+    const { handle, replies } = await loadedVideo({
+      probeVideo: async () => {
+        await gate.promise;
+        return true;
+      },
+    });
+    const probing = handle(probe);
+    await handle({ type: "clear", job: 2 });
+    gate.resolve();
+    await probing;
+
+    expect(replies.filter((reply) => reply.type === "probed")).toEqual([]);
+  });
+
+  it("does not disturb the Frame on the Screen or an Export in progress", async () => {
+    const { exportVideo } = exporter();
+    const { handle, replies } = await loadedVideo({ exportVideo, probeVideo: async () => true });
+
+    await handle({ type: "render", job: 2, size });
+    await handle(probe);
+    await handle({ ...savedVideo, job: 3 });
+
+    expect(replies.map((reply) => reply.type)).toEqual([
+      "loaded",
+      "rendered",
+      "probed",
+      "exported",
+    ]);
+  });
+});

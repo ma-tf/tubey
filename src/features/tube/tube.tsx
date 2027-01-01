@@ -1,6 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { ExportSize } from "@features/tube/limits";
 import type { SourceKind } from "@features/tube/source";
+import type { VideoChoice } from "@features/tube/video-export";
 import type { ChangeEvent, DragEvent, RefObject } from "react";
 
 import { Button } from "@components/ui/button";
@@ -35,6 +36,7 @@ import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { useTube, type TubeError } from "@features/tube/use-tube";
+import { maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 
@@ -114,6 +116,7 @@ export function TubeScreen({
   source,
   position,
   maxExport,
+  videoChoices,
   saving,
   formats,
   resolution,
@@ -131,6 +134,7 @@ export function TubeScreen({
   source: (ExportSize & { kind?: SourceKind }) | null;
   position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
+  videoChoices?: readonly VideoChoice[] | null | undefined;
   saving: boolean;
   formats: readonly ImageType[];
   resolution: Resolution;
@@ -141,6 +145,9 @@ export function TubeScreen({
   onClear: () => void;
 }) {
   const video = source?.kind === "video";
+  const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
+  const videoFits = videoChoice ? videoChoice.available : true;
+  const maxOutput = videoChoices ? maxVideoExport(videoChoices) : maxExport;
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
     return (
@@ -193,9 +200,10 @@ export function TubeScreen({
             This is a large image, so it can take a while to process and save.
           </p>
         )}
-        {maxExport && (
+        {maxOutput && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Maximum output: {maxExport.width} × {maxExport.height} px
+            Maximum {videoChoices ? "video output" : "output"}: {maxOutput.width} ×{" "}
+            {maxOutput.height} px
           </p>
         )}
       </CardContent>
@@ -213,6 +221,17 @@ export function TubeScreen({
                     ? exportSize(source.width, source.height, option.scale)
                     : null;
                   const tooLarge = size !== null && maxExport !== null && !fits(size, maxExport);
+                  const choice = videoChoices?.find(({ id }) => id === option.id);
+                  const differs =
+                    choice &&
+                    (choice.size.width !== size?.width || choice.size.height !== size.height);
+                  const note = tooLarge
+                    ? " · too large"
+                    : choice?.available === false
+                      ? " · too large for video"
+                      : differs
+                        ? ` · video ${choice.size.width} × ${choice.size.height}`
+                        : "";
                   return (
                     <DropdownMenuRadioItem
                       key={option.id}
@@ -225,7 +244,7 @@ export function TubeScreen({
                         {size && (
                           <span className="text-xs text-muted-foreground">
                             {size.width} × {size.height}
-                            {tooLarge ? " · too large" : ""}
+                            {note}
                           </span>
                         )}
                       </span>
@@ -249,7 +268,11 @@ export function TubeScreen({
               ) : (
                 pictureItems
               )}
-              {onSaveVideo && <DropdownMenuItem onClick={onSaveVideo}>Save video</DropdownMenuItem>}
+              {onSaveVideo && (
+                <DropdownMenuItem disabled={!videoFits} onClick={onSaveVideo}>
+                  {videoFits === false ? "Save video (too large)" : "Save video"}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={onClear}>
