@@ -2,7 +2,7 @@ import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-
 import type { StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
-import { rememberFormats, videoBitrate } from "@features/tube/video-export";
+import { chooseVideoFormat, rememberFormats, videoBitrate } from "@features/tube/video-export";
 import {
   BlobSource,
   Conversion,
@@ -27,6 +27,15 @@ const formatAt = rememberFormats((codec, size, bitrate) =>
   canEncodeVideo(codec, { ...size, quality: new Quality({ bitrate }) }),
 );
 
+const NO_ENCODER = "This browser cannot encode H.264 or VP9 video";
+
+let encodes: Promise<boolean> | undefined;
+
+function encodesVideo(): Promise<boolean> {
+  encodes ??= chooseVideoFormat((codec) => canEncodeVideo(codec)).then((format) => format !== null);
+  return encodes;
+}
+
 const frameRates = new WeakMap<Blob, Promise<number>>();
 
 async function readFrameRate(source: Blob): Promise<number> {
@@ -47,7 +56,9 @@ export const probeVideoFile: ProbeVideo = async (source, size) => {
     frameRates.set(source, frameRate);
   }
   const bitrate = videoBitrate(size.width, size.height, await frameRate);
-  return (await formatAt(size, bitrate)) !== null;
+  if (await formatAt(size, bitrate)) return true;
+  if (!(await encodesVideo())) throw new Error(NO_ENCODER);
+  return false;
 };
 
 export const exportVideoFile: ExportVideo = async ({
@@ -68,9 +79,8 @@ export const exportVideoFile: ExportVideo = async ({
     const quality = new Quality({ bitrate });
     const format = await formatAt(size, bitrate);
     if (!format) {
-      if ((await canEncodeVideo("avc")) || (await canEncodeVideo("vp9")))
-        throw new SizeError("No video encoder accepts this size");
-      throw new Error("This browser cannot encode H.264 or VP9 video");
+      if (await encodesVideo()) throw new SizeError("No video encoder accepts this size");
+      throw new Error(NO_ENCODER);
     }
 
     const surface = new OffscreenCanvas(1, 1);

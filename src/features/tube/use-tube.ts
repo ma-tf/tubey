@@ -35,7 +35,7 @@ const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
 type LoadedSource = SourceInfo & { job: number };
-type Probed = { job: number; accepted: Record<string, boolean> };
+type Probed = { job: number; accepted: Record<string, boolean>; unavailable: boolean };
 
 const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
 
@@ -179,7 +179,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
-  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {} });
+  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {}, unavailable: false });
 
   const endSave = useCallback(() => {
     exportRef.current = null;
@@ -210,8 +210,12 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           const { job, size, accepted } = reply;
           setProbed((known) => {
             if (job < known.job) return known;
-            const earlier = job === known.job ? known.accepted : {};
-            return { job, accepted: { ...earlier, [sizeKey(size)]: accepted } };
+            const earlier = job === known.job ? known : { accepted: {}, unavailable: false };
+            return {
+              job,
+              accepted: { ...earlier.accepted, [sizeKey(size)]: accepted },
+              unavailable: earlier.unavailable || reply.unavailable === true,
+            };
           });
           return;
         }
@@ -405,7 +409,7 @@ export function useTube() {
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, silent, error, setSource, setSaving, setSilent, setError } = renderer;
-  const { exporting, beginExport, endSave } = renderer;
+  const { exporting, beginExport, endSave, probed } = renderer;
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
@@ -436,6 +440,7 @@ export function useTube() {
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     videoChoices: choices,
+    videoUnsupported: source?.kind === "video" && probed.job === source.job && probed.unavailable,
     saving,
     silent,
     exporting,

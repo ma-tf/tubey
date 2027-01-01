@@ -157,6 +157,7 @@ export function TubeScreen({
   position,
   maxExport,
   videoChoices,
+  videoUnsupported,
   saving,
   exporting,
   formats,
@@ -177,6 +178,7 @@ export function TubeScreen({
   position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
   videoChoices?: readonly VideoChoice[] | null | undefined;
+  videoUnsupported?: boolean | undefined;
   saving: boolean;
   exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
@@ -192,6 +194,11 @@ export function TubeScreen({
   const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
   const videoFits = videoChoice ? videoChoice.available : true;
   const maxOutput = videoChoices ? maxVideoExport(videoChoices) : maxExport;
+  const videoLabel = videoUnsupported
+    ? "Save video (not supported)"
+    : videoFits === false
+      ? "Save video (too large)"
+      : "Save video";
   const awaited = video && rendering;
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
@@ -247,7 +254,12 @@ export function TubeScreen({
             This is a large image, so it can take a while to process and save.
           </p>
         )}
-        {maxOutput && (
+        {videoUnsupported && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            This browser can’t save videos. Frames can still be saved as images.
+          </p>
+        )}
+        {maxOutput && !videoUnsupported && (
           <p className="mt-2 text-xs text-muted-foreground">
             Maximum {videoChoices ? "video output" : "output"}: {maxOutput.width} ×{" "}
             {maxOutput.height} px
@@ -268,7 +280,9 @@ export function TubeScreen({
                     ? exportSize(source.width, source.height, option.scale)
                     : null;
                   const tooLarge = size !== null && maxExport !== null && !fits(size, maxExport);
-                  const choice = videoChoices?.find(({ id }) => id === option.id);
+                  const choice = videoUnsupported
+                    ? undefined
+                    : videoChoices?.find(({ id }) => id === option.id);
                   const differs =
                     choice &&
                     (choice.size.width !== size?.width || choice.size.height !== size.height);
@@ -316,8 +330,8 @@ export function TubeScreen({
                 pictureItems
               )}
               {onSaveVideo && (
-                <DropdownMenuItem disabled={!videoFits} onClick={onSaveVideo}>
-                  {videoFits === false ? "Save video (too large)" : "Save video"}
+                <DropdownMenuItem disabled={!videoFits || videoUnsupported} onClick={onSaveVideo}>
+                  {videoLabel}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>

@@ -493,6 +493,37 @@ describe("TubeWorkbench", () => {
     expect(saveVideo()).toBeUndefined();
   });
 
+  it("says Video cannot be saved in this browser when nothing here can encode it", () => {
+    openVideo();
+    for (const { job, size } of probes())
+      reply({ type: "probed", job, size, accepted: false, unavailable: true });
+
+    expect(container.textContent).toContain("This browser can’t save videos.");
+    expect(container.textContent).not.toContain("Maximum");
+    expect(videoItem()?.textContent).toBe("Save video (not supported)");
+    expect(saveVideo()).toBeUndefined();
+  });
+
+  it("forgets that Video could not be saved once another Source is loaded", () => {
+    openVideo();
+    for (const { job, size } of probes())
+      reply({ type: "probed", job, size, accepted: false, unavailable: true });
+    clear();
+    sent.length = 0;
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    expect(container.textContent).not.toContain("This browser can’t save videos.");
+  });
+
   it("withholds Save video until the encoder has answered", () => {
     openVideo();
 
@@ -1224,6 +1255,7 @@ describe("TubeScreen", () => {
     available: (boolean | undefined)[],
     resolution: Resolution = RESOLUTIONS[1],
     onSaveVideo = () => {},
+    videoUnsupported = false,
   ) => {
     const sizes = [
       { width: 2562, height: 1440 },
@@ -1235,6 +1267,7 @@ describe("TubeScreen", () => {
       maxExport: { width: 2562, height: 1440 },
       resolution,
       onSaveVideo,
+      videoUnsupported,
       videoChoices: RESOLUTIONS.map(({ id }, index) => ({
         id,
         size: sizes[index] ?? { width: 2, height: 2 },
@@ -1301,6 +1334,28 @@ describe("TubeScreen", () => {
     expect(item?.textContent).toBe("Save video (too large)");
     expect(item?.hasAttribute("data-disabled")).toBe(true);
     expect(onSaveVideo).not.toHaveBeenCalled();
+  });
+
+  it("says Video is not supported, not too large, where no encoder exists", () => {
+    const onSaveVideo = vi.fn();
+    videoScreen([false, false, false], RESOLUTIONS[0], onSaveVideo, true);
+
+    expect(container.textContent).toContain(
+      "This browser can’t save videos. Frames can still be saved as images.",
+    );
+    const item = saveVideoItem();
+    act(() => item?.click());
+    expect(item?.textContent).toBe("Save video (not supported)");
+    expect(item?.hasAttribute("data-disabled")).toBe(true);
+    expect(onSaveVideo).not.toHaveBeenCalled();
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(radios().map((item) => item.textContent)).toEqual([
+      "Original (3×)2562 × 1440",
+      "Downsampled (1×)854 × 480",
+      "Compact (0.5×)427 × 240",
+    ]);
   });
 
   it("disables Save video without a note while the encoder has not answered", () => {

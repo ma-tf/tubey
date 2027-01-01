@@ -1216,19 +1216,20 @@ describe("createRenderer probing Video Export sizes", () => {
     expect(replies.at(-1)).toMatchObject({ size: { width: 427, height: 239 }, accepted: true });
   });
 
-  it("reports a size as rejected when the encoder cannot be asked", async () => {
+  it("says Video cannot be encoded here when the encoder cannot be asked", async () => {
     const failing = await loadedVideo({
       probeVideo: async () => {
         throw new Error("no encoder");
       },
     });
     const without = await loadedVideo();
+    const unavailable = { type: "probed", job: 1, size: asked, accepted: false, unavailable: true };
 
     await failing.handle(probe);
     await without.handle(probe);
 
-    expect(failing.replies.at(-1)).toMatchObject({ type: "probed", accepted: false });
-    expect(without.replies.at(-1)).toMatchObject({ type: "probed", accepted: false });
+    expect(failing.replies.at(-1)).toEqual(unavailable);
+    expect(without.replies.at(-1)).toEqual(unavailable);
   });
 
   it("says nothing about a Video that is no longer the Source", async () => {

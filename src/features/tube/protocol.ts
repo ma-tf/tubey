@@ -24,7 +24,7 @@ export type TubeReply =
   | ({ type: "loaded"; job: number } & SourceInfo)
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob; file?: string; silent?: true }
-  | { type: "probed"; job: number; size: FrameSize; accepted: boolean }
+  | { type: "probed"; job: number; size: FrameSize; accepted: boolean; unavailable?: true }
   | { type: "progress"; job: number; progress: number; frames: number }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 
