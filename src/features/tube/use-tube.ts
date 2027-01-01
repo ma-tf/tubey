@@ -209,6 +209,7 @@ function useScreenSync(
   { source, transportRef, requestedKeyRef, renderedKey }: ReturnType<typeof useRenderer>,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const untreatedRef = useRef<HTMLCanvasElement>(null);
   const attachedRef = useRef<HTMLCanvasElement | null>(null);
   const displayWidthRef = useRef(1);
   const tick = useResizeTick();
@@ -224,7 +225,7 @@ function useScreenSync(
     const awaited = requestedKeyRef.current;
     if (awaited === renderKey) return;
     if (sentLayoutRef.current === layoutKey && awaited !== renderedKey) return;
-    if (attachedRef.current !== canvas) transport.attach(canvas);
+    if (attachedRef.current !== canvas) transport.attach(canvas, untreatedRef.current ?? undefined);
     attachedRef.current = canvas;
     const size = fitCanvas(canvas, source);
     displayWidthRef.current = size.width / size.unit;
@@ -238,7 +239,7 @@ function useScreenSync(
     });
   }, [source, time, layoutKey, renderKey, renderedKey, jobs, transportRef, requestedKeyRef]);
 
-  return { canvasRef, displayWidthRef, renderKey };
+  return { canvasRef, untreatedRef, displayWidthRef, renderKey };
 }
 
 function useExportOptions(source: LoadedSource | null) {
@@ -275,13 +276,14 @@ export function useTube() {
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, error, setSource, setSaving, setError } = renderer;
-  const { canvasRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
+  const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
 
   return {
     canvasRef,
+    untreatedRef,
     originalUrl,
     rendering: renderKey !== null && renderKey !== renderer.renderedKey,
     large: source !== null && isLargeImage(source.width, source.height),

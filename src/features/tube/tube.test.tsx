@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const sent = vi.hoisted(() => [] as { type: string; job?: number; time?: number }[]);
 const wire = vi.hoisted(() => ({ reply: (_reply: unknown) => {} }));
+const attached = vi.hoisted(() => [] as unknown[][]);
 
 vi.mock("@features/tube/transport", () => ({
   createTransport: (onReply: (reply: unknown) => void) => ({
@@ -18,7 +19,9 @@ vi.mock("@features/tube/transport", () => ({
       wire.reply = onReply;
       sent.push(request);
     },
-    attach: () => {},
+    attach: (...canvases: unknown[]) => {
+      attached.push(canvases);
+    },
     dispose: () => {},
   }),
 }));
@@ -47,6 +50,7 @@ function screen(props: Partial<ComponentProps<typeof TubeScreen>> = {}) {
   render(
     <TubeScreen
       canvasRef={createRef()}
+      untreatedRef={createRef()}
       originalUrl="blob:original"
       rendering={false}
       large={false}
@@ -196,6 +200,7 @@ describe("TubeWorkbench", () => {
   };
   const workbench = () => {
     sent.length = 0;
+    attached.length = 0;
     render(<TubeWorkbench />);
   };
 
@@ -203,7 +208,7 @@ describe("TubeWorkbench", () => {
   const reply = (message: object) => act(() => wire.reply(message));
   const alert = () => container.querySelector("[role=alert]")?.textContent;
 
-  it("loads a chosen Video and shows its Screen without an untreated picture", () => {
+  it("loads a chosen Video and hands its Screen and untreated Frame to the renderer", () => {
     workbench();
 
     choose(clip);
@@ -218,10 +223,21 @@ describe("TubeWorkbench", () => {
     });
 
     expect(sent.at(0)).toEqual({ type: "load", job: 1, file: clip });
-    expect(container.querySelector("canvas")).not.toBeNull();
+    const [treated, untreated] = container.querySelectorAll("canvas");
+    expect(untreated?.getAttribute("aria-label")).toBe("Untreated frame");
+    expect(attached).toEqual([[treated, untreated]]);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector("[role=slider]")).toBeNull();
     expect(alert()).toBeUndefined();
+  });
+
+  it("hands only the Screen of a Still to the renderer and compares it with its file", () => {
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    expect(attached).toEqual([[container.querySelector("canvas"), undefined]]);
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("Original image");
   });
 
   const loadVideo = () => {
@@ -574,6 +590,18 @@ describe("TubeScreen", () => {
     expect(
       container.querySelector("[role=slider] ~ canvas, canvas ~ [role=slider]"),
     ).not.toBeNull();
+  });
+
+  it("compares a Video's treated Frame with the untreated one under one slider", () => {
+    screen({ originalUrl: null, source: { kind: "video", width: 40, height: 30 } });
+
+    const [treated, untreated] = container.querySelectorAll("canvas");
+    const slider = container.querySelector("[role=slider]");
+    expect(container.querySelector("img")).toBeNull();
+    expect(untreated?.getAttribute("aria-label")).toBe("Untreated frame");
+    expect(untreated?.parentElement).toBe(treated?.parentElement);
+    expect(slider?.parentElement).toBe(treated?.parentElement);
+    expect(slider?.getAttribute("aria-label")).toBe("Share of the untreated frame shown");
   });
 
   it("keeps dragging the slider after the pointer leaves the image", () => {

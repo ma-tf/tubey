@@ -25,6 +25,7 @@ import {
 } from "@components/ui/empty";
 import {
   ImageComparison,
+  ImageComparisonCanvas,
   ImageComparisonImage,
   ImageComparisonSlider,
 } from "@components/ui/image-comparison";
@@ -106,6 +107,7 @@ function clock(seconds: number): string {
 
 export function TubeScreen({
   canvasRef,
+  untreatedRef,
   originalUrl,
   rendering,
   large,
@@ -121,6 +123,7 @@ export function TubeScreen({
   onClear,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  untreatedRef: RefObject<HTMLCanvasElement | null>;
   originalUrl: string | null;
   rendering: boolean;
   large: boolean;
@@ -135,6 +138,7 @@ export function TubeScreen({
   onSave: (format: ImageType) => void;
   onClear: () => void;
 }) {
+  const video = source?.kind === "video";
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
     return (
@@ -155,6 +159,8 @@ export function TubeScreen({
               aria-label="Post-processed version of the uploaded image"
               className="block"
             />
+            {video && <ImageComparisonCanvas ref={untreatedRef} label="Untreated frame" />}
+            {video && <ImageComparisonSlider label="Share of the untreated frame shown" />}
             {originalUrl && <ImageComparisonImage src={originalUrl} alt="Original image" />}
             {originalUrl && <ImageComparisonSlider label="Share of the original image shown" />}
           </ImageComparison>
@@ -233,7 +239,7 @@ export function TubeScreen({
               <CaretDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              {source?.kind === "video" ? (
+              {video ? (
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Save frame</DropdownMenuLabel>
                   {pictureItems}

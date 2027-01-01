@@ -8,7 +8,7 @@ type Listener = (reply: TubeReply) => void;
 
 export type Transport = {
   send: (request: TubeRequest) => void;
-  attach: (canvas: HTMLCanvasElement) => void;
+  attach: (canvas: HTMLCanvasElement, untreated?: HTMLCanvasElement) => void;
   dispose: () => void;
 };
 
@@ -31,9 +31,17 @@ function workerTransport(onReply: Listener, onCrash: () => void): Transport {
   worker.addEventListener("messageerror", onCrash);
   return {
     send: (request) => worker.postMessage(request),
-    attach: (canvas) => {
+    attach: (canvas, untreated) => {
       const offscreen = canvas.transferControlToOffscreen();
-      worker.postMessage({ type: "attach", canvas: offscreen } satisfies TubeRequest, [offscreen]);
+      const beside = untreated?.transferControlToOffscreen();
+      worker.postMessage(
+        {
+          type: "attach",
+          canvas: offscreen,
+          ...(beside && { untreated: beside }),
+        } satisfies TubeRequest,
+        beside ? [offscreen, beside] : [offscreen],
+      );
     },
     dispose: () => worker.terminate(),
   };
@@ -44,7 +52,8 @@ function localTransport(onReply: Listener): Transport {
   const handle = createTubeRenderer((reply) => listener?.(reply), documentSurface);
   return {
     send: (request) => void handle(request),
-    attach: (canvas) => void handle({ type: "attach", canvas }),
+    attach: (canvas, untreated) =>
+      void handle({ type: "attach", canvas, ...(untreated && { untreated }) }),
     dispose: () => {
       listener = undefined;
     },
