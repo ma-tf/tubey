@@ -23,6 +23,7 @@ export default defineConfig({
     exclude: ["@jsquash/avif", "@jsquash/jxl"],
   },
   fmt: {
+    ignorePatterns: [".claude/**"],
     sortTailwindcss: {
       functions: ["cn"],
       preserveWhitespace: false,
@@ -42,6 +43,7 @@ export default defineConfig({
     sortPackageJson: true,
   },
   lint: {
+    ignorePatterns: [".claude/**"],
     jsPlugins: [
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
       { name: "shadcn", specifier: "@shadcn/lint" },
