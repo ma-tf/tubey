@@ -193,7 +193,7 @@ export function TubeScreen({
   const video = source?.kind === "video";
   const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
   const videoFits = videoChoice ? videoChoice.available : true;
-  const maxOutput = videoChoices ? maxVideoExport(videoChoices) : maxExport;
+  const largestExport = videoChoices ? maxVideoExport(videoChoices) : maxExport;
   const videoLabel = videoUnsupported
     ? "Save video (not supported)"
     : videoFits === false
@@ -263,10 +263,10 @@ export function TubeScreen({
             This browser can’t save videos. Frames can still be saved as images.
           </p>
         )}
-        {maxOutput && !videoUnsupported && (
+        {largestExport && !videoUnsupported && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Maximum {videoChoices ? "video output" : "output"}: {maxOutput.width} ×{" "}
-            {maxOutput.height} px
+            Maximum {videoChoices ? "video output" : "output"}: {largestExport.width} ×{" "}
+            {largestExport.height} px
           </p>
         )}
       </CardContent>

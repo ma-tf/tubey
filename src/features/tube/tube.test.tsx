@@ -283,7 +283,7 @@ describe("TubeWorkbench", () => {
     expect(buttons()).toContain("Saving…");
   });
 
-  it("downloads the exported Video under the name of the Source", () => {
+  it("saves the exported Video under the name of the Source", () => {
     const downloads: string[] = [];
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
       this: HTMLAnchorElement,
@@ -678,7 +678,7 @@ describe("TubeWorkbench", () => {
     expect(scrubber()?.disabled).toBe(false);
   });
 
-  it("cancels the Export, returns the controls and downloads nothing", () => {
+  it("cancels the Export, returns the controls and saves nothing", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     loadVideo();
     const request = saveVideo();
@@ -1405,7 +1405,7 @@ describe("TubeScreen", () => {
     expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([false, false, false]);
   });
 
-  it("shows the largest size a Video Export can be as the maximum output", () => {
+  it("shows the largest size a Video Export can be as its maximum", () => {
     videoScreen([false, true, true]);
     expect(container.textContent).toContain("Maximum video output: 854 × 480 px");
 
@@ -1413,7 +1413,7 @@ describe("TubeScreen", () => {
     expect(container.textContent).toContain("Maximum video output: 2562 × 1440 px");
   });
 
-  it("shows no maximum output for a Video until a size is known to work", () => {
+  it("shows no maximum Export size for a Video until a size is known to work", () => {
     videoScreen([undefined, undefined, undefined]);
 
     expect(container.textContent).not.toContain("Maximum");
