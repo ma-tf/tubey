@@ -2,6 +2,7 @@ import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-
 import type { InputVideoTrack, StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
+import { PRESENTATION_START } from "@features/tube/video";
 import { chooseVideoFormat, rememberFormats, videoBitrate } from "@features/tube/video-export";
 import { openVideoInput } from "@features/tube/video-input";
 import {
@@ -103,7 +104,7 @@ export const exportVideoFile: ExportVideo = async ({
       input,
       output,
       showWarnings: false,
-      trim: { start: 0 },
+      trim: { start: PRESENTATION_START },
       audio: (candidate) => (candidate.id === audio?.id ? {} : { discard: true }),
       video: (candidate) =>
         candidate.id === track.id

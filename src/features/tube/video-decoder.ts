@@ -1,6 +1,6 @@
 import type { OpenVideo } from "@features/tube/video";
 
-import { VideoError } from "@features/tube/video";
+import { VideoError, presentedSpan } from "@features/tube/video";
 import { openVideoInput } from "@features/tube/video-input";
 import { VideoSampleSink } from "mediabunny";
 
@@ -11,8 +11,10 @@ export const openVideoFile: OpenVideo = async (file) => {
       const codec = (await track.getCodec()) ?? "unknown";
       throw new VideoError("undecodable", `This browser cannot decode the ${codec} codec`);
     }
-    const start = await track.getFirstTimestamp();
-    const duration = Math.max(0, (await track.computeDuration()) - start);
+    const { start, duration } = presentedSpan(
+      await track.getFirstTimestamp(),
+      await track.computeDuration(),
+    );
     const width = await track.getDisplayWidth();
     const height = await track.getDisplayHeight();
     const sink = new VideoSampleSink(track);
