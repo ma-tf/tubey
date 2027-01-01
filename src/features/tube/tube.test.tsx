@@ -9,11 +9,15 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const sent = vi.hoisted(() => [] as { type: string }[]);
+const sent = vi.hoisted(() => [] as { type: string; job?: number }[]);
+const wire = vi.hoisted(() => ({ reply: (_reply: unknown) => {} }));
 
 vi.mock("@features/tube/transport", () => ({
-  createTransport: () => ({
-    send: (request: { type: string }) => sent.push(request),
+  createTransport: (onReply: (reply: unknown) => void) => ({
+    send: (request: { type: string; job?: number }) => {
+      wire.reply = onReply;
+      sent.push(request);
+    },
     attach: () => {},
     dispose: () => {},
   }),
@@ -80,6 +84,7 @@ function drop(file: File) {
 }
 
 const image = new File(["png"], "photo.png", { type: "image/png" });
+const clip = new File(["mp4"], "holiday.mp4", { type: "video/mp4" });
 const text = new File(["text"], "notes.txt", { type: "text/plain" });
 
 beforeEach(() => {
@@ -98,8 +103,10 @@ describe("TubeUpload", () => {
   it("shows the upload prompt", () => {
     mount(() => {});
 
-    expect(container.textContent).toContain("Drop an image, or choose one");
-    expect(container.querySelector("input")?.getAttribute("accept")).toBe("image/*");
+    expect(container.textContent).toContain("Upload an image or video");
+    expect(container.textContent).toContain("Drop an image or video, or choose one");
+    expect(container.querySelector("button")?.textContent).toBe("Choose file");
+    expect(container.querySelector("input")?.getAttribute("accept")).toBe("image/*,video/*");
   });
 
   it("opens the file picker once for a click anywhere in the drop zone", () => {
@@ -140,6 +147,26 @@ describe("TubeUpload", () => {
   });
 });
 
+describe("TubeUpload with a Video", () => {
+  it("accepts a chosen video", () => {
+    const onFile = vi.fn();
+    mount(onFile);
+
+    choose(clip);
+
+    expect(onFile).toHaveBeenCalledWith(clip);
+  });
+
+  it("accepts a dropped video", () => {
+    const onFile = vi.fn();
+    mount(onFile);
+
+    drop(clip);
+
+    expect(onFile).toHaveBeenCalledWith(clip);
+  });
+});
+
 describe("TubeWorkbench", () => {
   const fire = (selector: string, event: Event) =>
     act(() => {
@@ -156,6 +183,49 @@ describe("TubeWorkbench", () => {
     sent.length = 0;
     render(<TubeWorkbench />);
   };
+
+  const loadJob = () => sent.find((request) => request.type === "load")?.job;
+  const reply = (message: object) => act(() => wire.reply(message));
+  const alert = () => container.querySelector("[role=alert]")?.textContent;
+
+  it("loads a chosen Video and shows its Screen without an untreated picture", () => {
+    workbench();
+
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    expect(sent.at(0)).toEqual({ type: "load", job: 1, file: clip });
+    expect(container.querySelector("canvas")).not.toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("[role=slider]")).toBeNull();
+    expect(alert()).toBeUndefined();
+  });
+
+  it.each([
+    ["unsupported here", "unsupported", "This browser can’t open videos. Images still work."],
+    [
+      "undecodable",
+      "undecodable",
+      "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",
+    ],
+    ["unreadable", undefined, "That file couldn’t be shown. Try another image or video."],
+  ])("explains a Video rejected as %s and keeps the upload box", (_name, reason, message) => {
+    workbench();
+
+    choose(clip);
+    reply({ type: "failed", job: loadJob(), kind: "screen", message: "no", reason });
+
+    expect(alert()).toBe(message);
+    expect(container.querySelector("input[type=file]")).not.toBeNull();
+  });
 
   it("sends nothing when it mounts", () => {
     workbench();

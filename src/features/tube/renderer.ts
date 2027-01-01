@@ -1,27 +1,36 @@
 import type { ImageType } from "@features/tube/formats";
 import type { TriadGl } from "@features/tube/gl";
 import type { JobKind } from "@features/tube/jobs";
-import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
+import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
+import type { OpenVideo, OpenedVideo } from "@features/tube/video";
 
 import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
 import { createTriadGl } from "@features/tube/gl";
 import { createJobTracker } from "@features/tube/jobs";
 import { renderTube, SizeError } from "@features/tube/render";
+import { sourceKind } from "@features/tube/source";
 import { canvasBacked, decodeFile, loadBitmap } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
+import { openingTime, VideoError } from "@features/tube/video";
 
 export type RendererDeps = {
   post: (reply: TubeReply) => void;
   createSurface: CreateSurface;
   decode: (file: Blob) => Promise<ImageBitmap>;
+  openVideo?: OpenVideo;
   grain: () => Promise<ImageBitmap | undefined>;
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
   toBlob?: (surface: Surface, type: ImageType) => Promise<Blob | null>;
   createGl?: () => TriadGl | null;
 };
+
+function failureReason(error: unknown): FailureReason | undefined {
+  if (error instanceof SizeError) return "size";
+  return error instanceof VideoError ? error.reason : undefined;
+}
 
 export function createRenderer(deps: RendererDeps) {
   const jobs = createJobTracker();
@@ -33,10 +42,17 @@ export function createRenderer(deps: RendererDeps) {
   let gl: TriadGl | null | undefined;
   const glFor = () => (gl ??= deps.createGl?.() ?? null);
   let picture: ImageBitmap | undefined;
+  let video: OpenedVideo | undefined;
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
     picture = next;
+  };
+
+  const replace = (nextPicture?: ImageBitmap, nextVideo?: OpenedVideo) => {
+    show(nextPicture);
+    video?.close();
+    video = nextVideo;
   };
 
   const draw = async (kind: JobKind, job: number, size: RenderSize, target: Surface) => {
@@ -54,12 +70,31 @@ export function createRenderer(deps: RendererDeps) {
     return !input.isStale() && (await render(target, input)) && !input.isStale();
   };
 
+  const loadVideo = async (job: number, file: Blob) => {
+    if (!deps.openVideo) throw new VideoError("unsupported", "Video is not supported here");
+    const opened = await deps.openVideo(file);
+    if (!jobs.isCurrent("screen", job)) return opened.close();
+    const time = openingTime(opened.duration);
+    const frame = await opened.frameAt(time).catch((error: unknown) => {
+      opened.close();
+      throw error;
+    });
+    if (!jobs.isCurrent("screen", job)) {
+      frame.close();
+      return opened.close();
+    }
+    replace(frame, opened);
+    const { width, height, duration } = opened;
+    deps.post({ type: "loaded", job, kind: "video", width, height, duration, time });
+  };
+
   const load = async (job: number, file: Blob) => {
     jobs.reset(job);
     void grainFor();
+    if (sourceKind(file) === "video") return loadVideo(job, file);
     const decoded = await deps.decode(file);
     if (!jobs.isCurrent("screen", job)) return decoded.close();
-    show(decoded);
+    replace(decoded);
     deps.post({
       type: "loaded",
       job,
@@ -100,7 +135,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const clear = (job: number) => {
     jobs.reset(job);
-    show();
+    replace();
   };
 
   const run = async (kind: JobKind, job: number, task: () => Promise<void> | void) => {
@@ -109,8 +144,8 @@ export function createRenderer(deps: RendererDeps) {
     } catch (error) {
       if (!jobs.isCurrent(kind, job)) return;
       const message = error instanceof Error ? error.message : String(error);
-      const reason = error instanceof SizeError && { reason: "size" as const };
-      deps.post({ type: "failed", job, kind, message, ...reason });
+      const reason = failureReason(error);
+      deps.post({ type: "failed", job, kind, message, ...(reason && { reason }) });
     }
   };
 
@@ -136,10 +171,15 @@ export function createRenderer(deps: RendererDeps) {
   };
 }
 
-export function createTubeRenderer(post: RendererDeps["post"], createSurface: CreateSurface) {
+export function createTubeRenderer(
+  post: RendererDeps["post"],
+  createSurface: CreateSurface,
+  openVideo?: OpenVideo,
+) {
   return createRenderer({
     post,
     createSurface,
+    ...(openVideo && { openVideo }),
     decode: decodeFile,
     grain: () => loadBitmap(GRAIN_SRC),
     createGl: () => createTriadGl(createSurface),

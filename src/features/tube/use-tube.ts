@@ -1,7 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
-import type { RenderSize, TubeRequest } from "@features/tube/protocol";
-import type { SourceKind } from "@features/tube/source";
+import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
+import type { SourceInfo } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
@@ -23,6 +23,7 @@ import {
   isLargeImage,
   type Resolution,
 } from "@features/tube/render";
+import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -30,9 +31,9 @@ const RESIZE_DELAY = 150;
 const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
-type LoadedSource = { kind: SourceKind; width: number; height: number; job: number };
+type LoadedSource = SourceInfo & { job: number };
 
-export type TubeError = "screen" | "export" | "size" | "crashed";
+export type TubeError = JobKind | FailureReason | "crashed";
 
 export function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "image";
@@ -144,7 +145,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
       (reply) => {
         if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
         if (reply.type === "loaded") {
-          setSource({ kind: reply.kind, width: reply.width, height: reply.height, job: reply.job });
+          const { type: _type, ...loaded } = reply;
+          setSource(loaded);
         } else if (reply.type === "rendered") {
           settleRender();
         } else if (reply.type === "exported") {
@@ -154,7 +156,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
         } else {
           if (reply.kind === "screen") settleRender();
           else setSaving(false);
-          setError(reply.reason === "size" ? "size" : reply.kind);
+          setError(reply.reason ?? reply.kind);
         }
       },
       () => {
@@ -259,7 +261,7 @@ export function useTube() {
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, error, setSource, setSaving, setError } = renderer;
   const { canvasRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
-  const originalUrl = useObjectUrl(file);
+  const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
 

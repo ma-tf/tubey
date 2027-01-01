@@ -2,8 +2,10 @@ import type { TubeReply } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
 import type { RendererDeps } from "@features/tube/renderer";
 import type { Surface } from "@features/tube/surface";
+import type { OpenedVideo } from "@features/tube/video";
 
 import { createRenderer } from "@features/tube/renderer";
+import { VideoError } from "@features/tube/video";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const size = { width: 30, height: 20, unit: 1 };
@@ -60,6 +62,26 @@ function setup(overrides: Partial<RendererDeps> = {}) {
 
 const file = (bytes: number) => new Blob(["x".repeat(bytes)]);
 
+const clip = new Blob(["clip"], { type: "video/mp4" });
+
+function video(overrides: Partial<OpenedVideo> = {}) {
+  const frames: ImageBitmap[] = [];
+  const closedFrames: ImageBitmap[] = [];
+  const opened: OpenedVideo = {
+    width: 40,
+    height: 30,
+    duration: 20,
+    frameAt: vi.fn(async (_time: number) => {
+      const frame = { width: 40, height: 30, close: () => closedFrames.push(frame) };
+      frames.push(frame as unknown as ImageBitmap);
+      return frame as unknown as ImageBitmap;
+    }),
+    close: vi.fn(),
+    ...overrides,
+  };
+  return { opened, frames, closedFrames, openVideo: async () => opened };
+}
+
 async function loaded(overrides: Partial<RendererDeps> = {}) {
   const made = setup(overrides);
   const canvas = surface();
@@ -77,6 +99,183 @@ describe("createRenderer", () => {
     const { replies } = await loaded();
 
     expect(replies).toEqual([{ type: "loaded", job: 1, kind: "still", width: 4, height: 2 }]);
+  });
+
+  it("loads a Video and reports its size, duration and the Frame about 10% in", async () => {
+    const { opened, openVideo } = video();
+    const { handle, replies } = setup({ openVideo });
+
+    await handle({ type: "load", job: 1, file: clip });
+
+    expect(opened.frameAt).toHaveBeenCalledWith(2);
+    expect(replies).toEqual([
+      { type: "loaded", job: 1, kind: "video", width: 40, height: 30, duration: 20, time: 2 },
+    ]);
+  });
+
+  it("renders the Frame of a loaded Video", async () => {
+    const { frames, openVideo } = video();
+    const { handle, replies, render } = setup({ openVideo });
+    const canvas = surface();
+    await handle({ type: "attach", canvas });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle({ type: "render", job: 2, size });
+
+    expect(render).toHaveBeenCalledWith(canvas, expect.objectContaining({ picture: frames[0] }));
+    expect(replies.at(-1)).toEqual({ type: "rendered", job: 2 });
+  });
+
+  it("rejects a Video where Video is not supported", async () => {
+    const decode = vi.fn(async () => bitmap(1, 1));
+    const { handle, replies } = setup({ decode });
+
+    await handle({ type: "load", job: 1, file: clip });
+
+    expect(replies).toEqual([
+      expect.objectContaining({ type: "failed", job: 1, kind: "screen", reason: "unsupported" }),
+    ]);
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it("still loads a Still where Video is not supported", async () => {
+    const { handle, replies } = setup();
+
+    await handle({ type: "load", job: 1, file: clip });
+    await handle({ type: "load", job: 2, file: file(4) });
+
+    expect(replies.at(-1)).toEqual({ type: "loaded", job: 2, kind: "still", width: 4, height: 2 });
+  });
+
+  it("rejects a Video whose codec cannot be decoded", async () => {
+    const { handle, replies } = setup({
+      openVideo: async () => {
+        throw new VideoError("undecodable", "This browser cannot decode the video's codec");
+      },
+    });
+
+    await handle({ type: "load", job: 1, file: clip });
+
+    expect(replies).toEqual([
+      {
+        type: "failed",
+        job: 1,
+        kind: "screen",
+        reason: "undecodable",
+        message: "This browser cannot decode the video's codec",
+      },
+    ]);
+  });
+
+  it("reports a Video that cannot be read without a reason", async () => {
+    const { handle, replies } = setup({
+      openVideo: async () => {
+        throw new Error("The file has no video track");
+      },
+    });
+
+    await handle({ type: "load", job: 1, file: clip });
+
+    expect(replies).toEqual([
+      { type: "failed", job: 1, kind: "screen", message: "The file has no video track" },
+    ]);
+  });
+
+  it("releases the Video and its Frame when the Source is cleared", async () => {
+    const { opened, frames, closedFrames, openVideo } = video();
+    const { handle } = setup({ openVideo });
+    await handle({ type: "load", job: 1, file: clip });
+    expect(opened.close).not.toHaveBeenCalled();
+
+    await handle({ type: "clear", job: 2 });
+
+    expect(opened.close).toHaveBeenCalledTimes(1);
+    expect(closedFrames).toEqual(frames);
+  });
+
+  it("releases the Video when a Still replaces it", async () => {
+    const { opened, frames, closedFrames, openVideo } = video();
+    const { handle } = setup({ openVideo });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle({ type: "load", job: 2, file: file(4) });
+
+    expect(opened.close).toHaveBeenCalledTimes(1);
+    expect(closedFrames).toEqual(frames);
+  });
+
+  it("releases the Video another Video replaces", async () => {
+    const first = video();
+    const second = video();
+    const queue = [first.opened, second.opened];
+    const { handle } = setup({ openVideo: async () => queue.shift()! });
+    await handle({ type: "load", job: 1, file: clip });
+
+    await handle({ type: "load", job: 2, file: clip });
+
+    expect(first.opened.close).toHaveBeenCalledTimes(1);
+    expect(second.opened.close).not.toHaveBeenCalled();
+  });
+
+  it("releases a Video that a newer Source overtakes while it opens", async () => {
+    const gate = deferred();
+    const { opened, openVideo } = video();
+    const { handle, replies } = setup({
+      openVideo: async () => {
+        await gate.promise;
+        return openVideo();
+      },
+    });
+
+    const slow = handle({ type: "load", job: 1, file: clip });
+    await handle({ type: "load", job: 2, file: file(4) });
+    gate.resolve();
+    await slow;
+
+    expect(opened.close).toHaveBeenCalledTimes(1);
+    expect(opened.frameAt).not.toHaveBeenCalled();
+    expect(replies).toEqual([{ type: "loaded", job: 2, kind: "still", width: 4, height: 2 }]);
+  });
+
+  it("releases a Video that is cleared while its Frame decodes", async () => {
+    const gate = deferred();
+    const decoding = deferred();
+    const closed = vi.fn();
+    const frame = { width: 40, height: 30, close: closed } as unknown as ImageBitmap;
+    const { opened, openVideo } = video({
+      frameAt: async () => {
+        decoding.resolve();
+        await gate.promise;
+        return frame;
+      },
+    });
+    const { handle, replies } = setup({ openVideo });
+
+    const slow = handle({ type: "load", job: 1, file: clip });
+    await decoding.promise;
+    await handle({ type: "clear", job: 2 });
+    gate.resolve();
+    await slow;
+
+    expect(opened.close).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(replies).toEqual([]);
+  });
+
+  it("releases a Video whose Frame cannot be decoded and reports it", async () => {
+    const { opened, openVideo } = video({
+      frameAt: async () => {
+        throw new Error("The frame could not be decoded");
+      },
+    });
+    const { handle, replies } = setup({ openVideo });
+
+    await handle({ type: "load", job: 1, file: clip });
+
+    expect(opened.close).toHaveBeenCalledTimes(1);
+    expect(replies).toEqual([
+      { type: "failed", job: 1, kind: "screen", message: "The frame could not be decoded" },
+    ]);
   });
 
   it("renders the attached canvas and reports the job", async () => {

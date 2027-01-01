@@ -1,9 +1,12 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
-import type { SourceKind } from "@features/tube/source";
+import type { SourceInfo } from "@features/tube/source";
 import type { Surface } from "@features/tube/surface";
+import type { VideoFailure } from "@features/tube/video";
 
 export type RenderSize = { width: number; height: number; unit: number };
+
+export type FailureReason = "size" | VideoFailure;
 
 export type TubeRequest =
   | { type: "warm" }
@@ -14,10 +17,10 @@ export type TubeRequest =
   | { type: "clear"; job: number };
 
 export type TubeReply =
-  | { type: "loaded"; job: number; kind: SourceKind; width: number; height: number }
+  | ({ type: "loaded"; job: number } & SourceInfo)
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob }
-  | { type: "failed"; job: number; kind: JobKind; message: string; reason?: "size" };
+  | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 
 const REPLY_TYPES = new Set(["loaded", "rendered", "exported", "failed"]);
 

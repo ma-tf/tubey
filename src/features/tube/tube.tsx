@@ -83,12 +83,12 @@ export function TubeUpload({
         <EmptyMedia>
           <UploadSimpleIcon />
         </EmptyMedia>
-        <EmptyTitle>Upload an image</EmptyTitle>
-        <EmptyDescription>Drop an image, or choose one</EmptyDescription>
+        <EmptyTitle>Upload an image or video</EmptyTitle>
+        <EmptyDescription>Drop an image or video, or choose one</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        <Button variant="outline">Choose image</Button>
-        <input ref={inputRef} type="file" accept="image/*" hidden onChange={onChange} />
+        <Button variant="outline">Choose file</Button>
+        <input ref={inputRef} type="file" accept="image/*,video/*" hidden onChange={onChange} />
       </EmptyContent>
     </Empty>
   );
@@ -133,7 +133,7 @@ export function TubeScreen({
               className="block"
             />
             {originalUrl && <ImageComparisonImage src={originalUrl} alt="Original image" />}
-            <ImageComparisonSlider label="Share of the original image shown" />
+            {originalUrl && <ImageComparisonSlider label="Share of the original image shown" />}
           </ImageComparison>
         </div>
         {large && (
@@ -209,9 +209,11 @@ export function TubeScreen({
 }
 
 const errorMessages: Record<TubeError, string> = {
-  screen: "That image couldn’t be shown. Try a PNG, JPEG or WebP file.",
+  screen: "That file couldn’t be shown. Try another image or video.",
   export: "The image couldn’t be saved. Try again or choose another format.",
   size: "This image is too large to save at this resolution. Choose a smaller resolution.",
+  unsupported: "This browser can’t open videos. Images still work.",
+  undecodable: "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",
   crashed: "The renderer stopped. Reload the page to try again.",
 };
 
