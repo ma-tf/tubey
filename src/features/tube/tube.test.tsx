@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
 import { TubeGallery } from "@features/tube/gallery";
 import { RESOLUTIONS, type Resolution } from "@features/tube/render";
+import { ALL_STAGES } from "@features/tube/stages";
 import { TubeScreen, TubeUpload, TubeWorkbench } from "@features/tube/tube";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -65,10 +66,25 @@ function screen(props: Partial<ComponentProps<typeof TubeScreen>> = {}) {
       onResolutionChange={() => {}}
       onSave={() => {}}
       onClear={() => {}}
+      stages={ALL_STAGES}
+      onStageChange={() => {}}
       {...props}
     />,
   );
   return Array.from(container.querySelectorAll("button"), (button) => button.textContent);
+}
+
+const FOOTER_LABELS = {
+  effect: /^Effect$/,
+  resolution: /×/,
+  save: /^(Save as|Saving…)$/,
+  clear: /^Clear$/,
+};
+
+function footerButton(name: keyof typeof FOOTER_LABELS) {
+  return Array.from(container.querySelectorAll("button")).find((button) =>
+    FOOTER_LABELS[name].test(button.textContent ?? ""),
+  );
 }
 
 function choose(file: File) {
@@ -267,7 +283,7 @@ describe("TubeWorkbench", () => {
   };
   const saveVideo = () => {
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
     act(() => items.find((item) => item.textContent === "Save video")?.click());
@@ -337,10 +353,7 @@ describe("TubeWorkbench", () => {
   it("releases the exported Video's address when the Source is cleared", () => {
     const { revoke, address } = exportedAddress();
 
-    const clear = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Clear",
-    );
-    act(() => clear?.click());
+    act(() => footerButton("clear")?.click());
 
     expect(revoke).toHaveBeenCalledWith(address);
   });
@@ -435,11 +448,7 @@ describe("TubeWorkbench", () => {
     loadAcceptedVideo();
     finishVideo({ silent: true });
 
-    act(() => {
-      Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Clear")
-        ?.click();
-    });
+    act(() => footerButton("clear")?.click());
 
     expect(notice()).toBeUndefined();
   });
@@ -454,8 +463,8 @@ describe("TubeWorkbench", () => {
     expect(buttons()).toContain("Save as");
   });
 
-  const trigger = () => container.querySelectorAll("button")[0];
-  const clear = () => act(() => container.querySelectorAll("button")[2]?.click());
+  const trigger = () => footerButton("resolution");
+  const clear = () => act(() => footerButton("clear")?.click());
   const pick = (label: string) => {
     act(() => trigger()?.click());
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
@@ -463,7 +472,7 @@ describe("TubeWorkbench", () => {
   };
   const videoItem = () => {
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
     return items.find((item) => item.textContent?.startsWith("Save video"));
@@ -592,7 +601,7 @@ describe("TubeWorkbench", () => {
     answer((size) => size.width <= 20);
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
     act(() => items.find((item) => item.textContent === "PNG")?.click());
@@ -646,7 +655,7 @@ describe("TubeWorkbench", () => {
     pick("Original");
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
     act(() => items.find((item) => item.textContent === "PNG")?.click());
@@ -726,7 +735,7 @@ describe("TubeWorkbench", () => {
     const sentCancel = sent.at(-1);
     expect(sentCancel?.type).toBe("cancel");
     expect(sentCancel?.job).toBeGreaterThan(request?.job ?? 0);
-    expect(buttons()).toEqual(["Downsampled (1×)", "Save as", "Clear"]);
+    expect(buttons()).toEqual(["Effect", "Downsampled (1×)", "Save as", "Clear"]);
     expect(bar()).toBeNull();
     expect(scrubber()?.disabled).toBe(false);
 
@@ -767,7 +776,7 @@ describe("TubeWorkbench", () => {
     loadAcceptedVideo();
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
 
@@ -781,7 +790,7 @@ describe("TubeWorkbench", () => {
     loadAcceptedVideo();
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
 
@@ -794,10 +803,7 @@ describe("TubeWorkbench", () => {
     loadAcceptedVideo();
     saveVideo();
 
-    const clear = Array.from(container.querySelectorAll("button")).find(
-      (button) => button.textContent === "Clear",
-    );
-    act(() => clear?.click());
+    act(() => footerButton("clear")?.click());
 
     expect(sent.at(-1)?.type).toBe("clear");
     expect(leave()).toBe(false);
@@ -867,7 +873,7 @@ describe("TubeWorkbench", () => {
     settle();
     const saveFrame = () => {
       act(() => {
-        container.querySelectorAll("button")[1]?.click();
+        footerButton("save")?.click();
       });
       act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
       act(() => {
@@ -945,7 +951,7 @@ describe("TubeWorkbench", () => {
 
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
     const request = sent.at(-1);
@@ -977,7 +983,7 @@ describe("TubeWorkbench", () => {
     reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
 
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
     reply({
@@ -1006,7 +1012,7 @@ describe("TubeWorkbench", () => {
 
     settle();
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
     reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
@@ -1022,7 +1028,7 @@ describe("TubeWorkbench", () => {
     reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
 
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
     reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
@@ -1194,7 +1200,7 @@ describe("TubeScreen", () => {
     const onResolutionChange = vi.fn();
     screen({ onResolutionChange });
     act(() => {
-      container.querySelector("button")?.click();
+      footerButton("resolution")?.click();
     });
 
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
@@ -1214,7 +1220,7 @@ describe("TubeScreen", () => {
     expect(container.textContent).toContain("Maximum output: 4096 × 3026 px");
 
     act(() => {
-      container.querySelector("button")?.click();
+      footerButton("resolution")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
 
@@ -1231,7 +1237,7 @@ describe("TubeScreen", () => {
 
     expect(container.textContent).toContain("Maximum output: 12288 × 9078 px");
     act(() => {
-      container.querySelector("button")?.click();
+      footerButton("resolution")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
 
@@ -1308,14 +1314,14 @@ describe("TubeScreen", () => {
   });
 
   it("offers Save as and Clear", () => {
-    expect(screen()).toEqual(["Original (3×)", "Save as", "Clear"]);
+    expect(screen()).toEqual(["Effect", "Original (3×)", "Save as", "Clear"]);
   });
 
   it("lists every format, disables the unsupported ones and saves the chosen one", () => {
     const onSave = vi.fn();
     screen({ onSave });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
@@ -1337,7 +1343,7 @@ describe("TubeScreen", () => {
     const onSaveVideo = vi.fn();
     screen({ source: { kind: "video", width: 40, height: 30 }, onSaveVideo });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
@@ -1350,7 +1356,7 @@ describe("TubeScreen", () => {
     const onSave = vi.fn();
     screen({ source: { kind: "video", width: 40, height: 30 }, onSave });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     const group = document.querySelector("[role=group]");
@@ -1373,7 +1379,7 @@ describe("TubeScreen", () => {
     const onSave = vi.fn();
     screen({ source: { kind: "video", width: 40, height: 30 }, rendering: true, onSave });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     const items = Array.from(
@@ -1395,7 +1401,7 @@ describe("TubeScreen", () => {
     const onSave = vi.fn();
     screen({ source: { kind: "still", width: 40, height: 30 }, rendering: true, onSave });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
@@ -1406,7 +1412,7 @@ describe("TubeScreen", () => {
   it("does not offer Save frame for a Still", () => {
     screen({ source: { kind: "still", width: 40, height: 30 } });
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
 
     expect(document.querySelectorAll("[role=menuitem]")).toHaveLength(5);
@@ -1419,7 +1425,7 @@ describe("TubeScreen", () => {
       maxExport: { width: 4096, height: 3026 },
     });
     act(() => {
-      container.querySelector("button")?.click();
+      footerButton("resolution")?.click();
     });
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
 
@@ -1455,13 +1461,13 @@ describe("TubeScreen", () => {
   };
   const radios = () => {
     act(() => {
-      container.querySelector("button")?.click();
+      footerButton("resolution")?.click();
     });
     return Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
   };
   const saveVideoItem = () => {
     act(() => {
-      container.querySelectorAll("button")[1]?.click();
+      footerButton("save")?.click();
     });
     return Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]")).at(-1);
   };
@@ -1580,14 +1586,14 @@ describe("TubeScreen", () => {
     expect(onSeek).toHaveBeenCalledWith(12.5);
   });
 
-  it("locks the scrubber, the resolution menu and the Save menu while saving", () => {
+  it("locks the scrubber, the Effect menu, the resolution menu and the Save menu while saving", () => {
     screen({ saving: true, position: { time: 2, duration: 20 } });
 
-    const [resolution, save, clear] = Array.from(container.querySelectorAll("button"));
+    expect(footerButton("effect")?.disabled).toBe(true);
     expect(scrubber()?.disabled).toBe(true);
-    expect(resolution?.disabled).toBe(true);
-    expect(save?.disabled).toBe(true);
-    expect(clear?.disabled).toBe(false);
+    expect(footerButton("resolution")?.disabled).toBe(true);
+    expect(footerButton("save")?.disabled).toBe(true);
+    expect(footerButton("clear")?.disabled).toBe(false);
     expect(container.querySelector("progress")).toBeNull();
   });
 
@@ -1631,7 +1637,7 @@ describe("TubeScreen", () => {
   it("reports Cancel from the Export bar", () => {
     const onCancel = vi.fn();
     const labels = screen({ saving: true, exporting: { progress: 0, remaining: null }, onCancel });
-    expect(labels).toEqual(["Cancel", "Original (3×)", "Saving…", "Clear"]);
+    expect(labels).toEqual(["Cancel", "Effect", "Original (3×)", "Saving…", "Clear"]);
 
     act(() => container.querySelector<HTMLElement>("[data-slot=tube-export] button")?.click());
 
@@ -1639,6 +1645,104 @@ describe("TubeScreen", () => {
   });
 
   it("labels the save button while saving", () => {
-    expect(screen({ saving: true })).toEqual(["Original (3×)", "Saving…", "Clear"]);
+    expect(screen({ saving: true })).toEqual(["Effect", "Original (3×)", "Saving…", "Clear"]);
+  });
+});
+
+describe("Effect menu", () => {
+  const items = () => {
+    act(() => {
+      footerButton("effect")?.click();
+    });
+    return Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]"));
+  };
+  const ticks = () => items().map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+
+  beforeEach(() => localStorage.clear());
+
+  it("lists every Stage that can be switched off, and not Triads", () => {
+    screen();
+
+    expect(ticks()).toEqual([
+      ["Film grain", "true"],
+      ["Punchy contrast", "true"],
+      ["Tilt", "true"],
+      ["Glow", "true"],
+      ["Glass reflections", "true"],
+    ]);
+  });
+
+  it("shows which Stages are off and reports a change", () => {
+    const onStageChange = vi.fn();
+    screen({ stages: { ...ALL_STAGES, glow: false }, onStageChange });
+
+    const listed = items();
+    expect(listed[3]?.getAttribute("aria-checked")).toBe("false");
+
+    act(() => listed[3]?.click());
+    expect(onStageChange).toHaveBeenLastCalledWith("glow", true);
+    act(() => listed[0]?.click());
+    expect(onStageChange).toHaveBeenLastCalledWith("grain", false);
+  });
+
+  it("is locked while saving", () => {
+    screen({ saving: true });
+
+    expect(footerButton("effect")?.disabled).toBe(true);
+  });
+
+  const open = () => {
+    sent.length = 0;
+    render(<TubeWorkbench />);
+    choose(image);
+    const job = sent.find((request) => request.type === "load")?.job;
+    act(() => wire.reply({ type: "loaded", job, kind: "still", width: 40, height: 30 }));
+  };
+  const renders = () =>
+    sent.filter((request) => request.type === "render") as unknown as { stages: object }[];
+  const settle = () => act(() => wire.reply({ type: "rendered", job: sent.at(-1)?.job }));
+  const toggle = (label: string) => {
+    const item = items().find(({ textContent }) => textContent === label);
+    act(() => item?.click());
+  };
+
+  it("renders the Screen again without a Stage that is switched off", () => {
+    open();
+    expect(renders().map(({ stages }) => stages)).toEqual([ALL_STAGES]);
+    settle();
+
+    toggle("Tilt");
+
+    expect(renders().at(-1)?.stages).toEqual({ ...ALL_STAGES, tilt: false });
+    expect(container.querySelector("[aria-busy=true]")).not.toBeNull();
+  });
+
+  it("exports with the Stages the Screen shows", () => {
+    open();
+    settle();
+    toggle("Glass reflections");
+    settle();
+
+    act(() => {
+      footerButton("save")?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+
+    expect(sent.at(-1)).toMatchObject({
+      type: "export",
+      stages: { ...ALL_STAGES, glass: false },
+    });
+  });
+
+  it("remembers the Stages for the next Source and the next visit", () => {
+    open();
+    settle();
+    toggle("Film grain");
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    open();
+
+    expect(renders().at(-1)?.stages).toEqual({ ...ALL_STAGES, grain: false });
   });
 });

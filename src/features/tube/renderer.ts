@@ -4,6 +4,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
 import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
+import type { Stages } from "@features/tube/stages";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 import type { OpenVideo, OpenedVideo } from "@features/tube/video";
 import type { ExportFiles, ExportVideo, ProbeVideo } from "@features/tube/video-export";
@@ -32,6 +33,18 @@ export type RendererDeps = {
   toBlob?: (surface: Surface, type: ImageType) => Promise<Blob | null>;
   createGl?: () => TriadGl | null;
 };
+
+type Drawing = {
+  kind: JobKind;
+  job: number;
+  size: RenderSize;
+  target: Surface;
+  stages: Stages;
+  picture: ImageBitmap | undefined;
+  grainSeed: number | undefined;
+};
+
+const timeSeed = (time: number) => Math.round(time * 1000);
 
 function failureReason(error: unknown): FailureReason | undefined {
   if (error instanceof SizeError) return "size";
@@ -85,13 +98,18 @@ export function createRenderer(deps: RendererDeps) {
     context.drawImage(current, 0, 0, width, height);
   };
 
-  const draw = async (
-    kind: JobKind,
-    job: number,
-    size: RenderSize,
-    target: Surface,
-    current = picture,
-  ) => {
+  const grainSeedAt = (time: number | undefined) =>
+    video && time !== undefined ? timeSeed(time) : undefined;
+
+  const draw = async ({
+    kind,
+    job,
+    size,
+    target,
+    stages,
+    picture: current,
+    grainSeed,
+  }: Drawing) => {
     if (!current) return false;
     const input = {
       picture: current,
@@ -100,6 +118,8 @@ export function createRenderer(deps: RendererDeps) {
       createSurface: deps.createSurface,
       readback: kind === "export",
       gl: glFor(),
+      stages,
+      grainSeed,
       isStale: () => !jobs.isCurrent(kind, job),
     };
     const drawn = !input.isStale() && (await render(target, input)) && !input.isStale();
@@ -167,13 +187,26 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
-  const renderScreen = async (job: number, size: RenderSize, time?: number) => {
+  const renderScreen = async (
+    job: number,
+    size: RenderSize,
+    stages: Stages,
+    time: number | undefined,
+  ) => {
     jobs.begin("screen", job);
     if (!canvas) throw new Error("No canvas is attached");
     const frame = time === undefined ? undefined : await frameFor(job, time);
     try {
-      if (!(await draw("screen", job, size, canvas, frame ?? picture)))
-        throw new Error("The screen did not render");
+      const drawn = await draw({
+        kind: "screen",
+        job,
+        size,
+        target: canvas,
+        stages,
+        picture: frame ?? picture,
+        grainSeed: grainSeedAt(frame ? time : shownTime),
+      });
+      if (!drawn) throw new Error("The screen did not render");
     } catch (error) {
       frame?.close();
       throw error;
@@ -185,12 +218,14 @@ export function createRenderer(deps: RendererDeps) {
     deps.post({ type: "rendered", job });
   };
 
-  const renderExport = async (job: number, size: RenderSize, format: ImageType) => {
+  const renderExport = async (job: number, size: RenderSize, format: ImageType, stages: Stages) => {
     jobs.begin("export", job);
     await discardKept();
     const target = deps.createSurface(size.width, size.height);
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
-    if (!(await draw("export", job, size, target))) throw new Error("The export did not render");
+    const grainSeed = grainSeedAt(shownTime);
+    if (!(await draw({ kind: "export", job, size, target, stages, picture, grainSeed })))
+      throw new Error("The export did not render");
     const blob = await toBlob(target, format);
     if (!blob) throw new Error("The image could not be encoded");
     const saved = await encodedSize(blob);
@@ -200,7 +235,7 @@ export function createRenderer(deps: RendererDeps) {
       deps.post({ type: "exported", job, of: video ? "frame" : "still", blob });
   };
 
-  const renderVideoExport = async (job: number, size: RenderSize) => {
+  const renderVideoExport = async (job: number, size: RenderSize, stages: Stages) => {
     jobs.begin("export", job);
     const discarded = discardKept();
     const source = videoFile;
@@ -216,9 +251,10 @@ export function createRenderer(deps: RendererDeps) {
       exportAbort = stop;
     } else stop.abort();
     let frames = 0;
-    const treat = async (frame: ImageBitmap) => {
+    const treat = async (frame: ImageBitmap, time: number) => {
       try {
-        if (!(await draw("export", job, size, target, frame)))
+        const grainSeed = grainSeedAt(time);
+        if (!(await draw({ kind: "export", job, size, target, stages, picture: frame, grainSeed })))
           throw new Error("The export did not render");
         frames += 1;
         return target;
@@ -313,16 +349,16 @@ export function createRenderer(deps: RendererDeps) {
         return run("screen", request.job, () => load(request.job, request.file));
       case "render":
         return run("screen", request.job, () =>
-          renderScreen(request.job, request.size, request.time),
+          renderScreen(request.job, request.size, request.stages, request.time),
         );
       case "export":
         return run("export", request.job, () =>
-          renderExport(request.job, request.size, request.format),
+          renderExport(request.job, request.size, request.format, request.stages),
         );
       case "export-video":
         return run("export", request.job, () => {
           const size = { ...request.size, ...evenSize(request.size) };
-          return renderVideoExport(request.job, size);
+          return renderVideoExport(request.job, size, request.stages);
         });
       case "probe-video":
         return probe(request.job, request.size);

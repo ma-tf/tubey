@@ -12,6 +12,7 @@ import type {
 
 import { SizeError } from "@features/tube/render";
 import { createRenderer } from "@features/tube/renderer";
+import { ALL_STAGES } from "@features/tube/stages";
 import { VideoError } from "@features/tube/video";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -110,7 +111,13 @@ async function loaded(overrides: Partial<RendererDeps> = {}, source: Blob = file
   return { ...made, canvas };
 }
 
-const exportRequest = { type: "export", job: 2, size, format: "image/png" } as const;
+const exportRequest = {
+  type: "export",
+  job: 2,
+  size,
+  stages: ALL_STAGES,
+  format: "image/png",
+} as const;
 
 const failed = { type: "failed", job: 2, kind: "export" } as const;
 
@@ -140,7 +147,7 @@ describe("createRenderer", () => {
     await handle({ type: "attach", canvas });
     await handle({ type: "load", job: 1, file: videoFile });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(render).toHaveBeenCalledWith(canvas, expect.objectContaining({ picture: frames[0] }));
     expect(replies.at(-1)).toEqual({ type: "rendered", job: 2 });
@@ -302,7 +309,7 @@ describe("createRenderer", () => {
     const { opened, frames, closedFrames, openVideo } = video();
     const { handle, replies, render, canvas } = await loaded({ openVideo }, videoFile);
 
-    await handle({ type: "render", job: 2, size, time: 12.5 });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 12.5 });
 
     expect(opened.frameAt).toHaveBeenLastCalledWith(12.5);
     expect(render).toHaveBeenLastCalledWith(
@@ -317,9 +324,9 @@ describe("createRenderer", () => {
     const { opened, frames, closedFrames, openVideo } = video();
     const { handle, replies, render, canvas } = await loaded({ openVideo }, videoFile);
 
-    await handle({ type: "render", job: 2, size, time: 2 });
-    await handle({ type: "render", job: 3, size, time: 12.5 });
-    await handle({ type: "render", job: 4, size, time: 12.5 });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 2 });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES, time: 12.5 });
+    await handle({ type: "render", job: 4, size, stages: ALL_STAGES, time: 12.5 });
 
     expect(opened.frameAt).toHaveBeenCalledTimes(2);
     expect(render).toHaveBeenLastCalledWith(
@@ -343,7 +350,7 @@ describe("createRenderer", () => {
     const { handle, replies, render, canvas } = await loaded({ openVideo }, videoFile);
 
     const scrubs = [5, 6, 7, 8].map((time, index) =>
-      handle({ type: "render", job: index + 2, size, time }),
+      handle({ type: "render", job: index + 2, size, stages: ALL_STAGES, time }),
     );
     gate.resolve();
     await Promise.all(scrubs);
@@ -363,7 +370,7 @@ describe("createRenderer", () => {
     await handle({ type: "attach", canvas, untreated });
     await handle({ type: "load", job: 1, file: videoFile });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(render).toHaveBeenLastCalledWith(
       canvas,
@@ -379,9 +386,9 @@ describe("createRenderer", () => {
     const canvas = surface();
     await handle({ type: "attach", canvas, untreated });
     await handle({ type: "load", job: 1, file: videoFile });
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
-    await handle({ type: "render", job: 3, size, time: 12.5 });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES, time: 12.5 });
 
     expect(render).toHaveBeenLastCalledWith(
       canvas,
@@ -402,7 +409,7 @@ describe("createRenderer", () => {
       return true;
     });
 
-    const overtaken = handle({ type: "render", job: 2, size, time: 9 });
+    const overtaken = handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 9 });
     await Promise.resolve();
     const clearing = handle({ type: "clear", job: 3 });
     gate.resolve();
@@ -421,10 +428,10 @@ describe("createRenderer", () => {
       return decode(time);
     };
     const { handle, replies, render, canvas } = await loaded({ openVideo }, videoFile);
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
-    const first = handle({ type: "render", job: 3, size, time: 5 });
-    const second = handle({ type: "render", job: 4, size, time: 6 });
+    const first = handle({ type: "render", job: 3, size, stages: ALL_STAGES, time: 5 });
+    const second = handle({ type: "render", job: 4, size, stages: ALL_STAGES, time: 6 });
     gates[0]?.resolve();
     await first;
     await handle({ ...exportRequest, job: 5 });
@@ -453,7 +460,7 @@ describe("createRenderer", () => {
     };
     const { handle, replies, render } = await loaded({ openVideo }, videoFile);
 
-    const scrub = handle({ type: "render", job: 2, size, time: 9 });
+    const scrub = handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 9 });
     const clearing = handle({ type: "clear", job: 3 });
     gate.resolve();
     await Promise.all([scrub, clearing]);
@@ -472,8 +479,8 @@ describe("createRenderer", () => {
     };
     const { handle, replies, render, canvas } = await loaded({ openVideo }, videoFile);
 
-    await handle({ type: "render", job: 2, size, time: 9 });
-    await handle({ type: "render", job: 3, size, time: 10 });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 9 });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES, time: 10 });
 
     expect(replies.slice(1)).toEqual([
       { type: "failed", job: 2, kind: "screen", message: "The frame could not be drawn" },
@@ -488,7 +495,7 @@ describe("createRenderer", () => {
   it("renders the attached canvas and reports the job", async () => {
     const { handle, replies, render, canvas } = await loaded();
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(render).toHaveBeenCalledWith(
       canvas,
@@ -506,8 +513,8 @@ describe("createRenderer", () => {
       },
     });
 
-    const first = handle({ type: "render", job: 2, size });
-    const second = handle({ type: "render", job: 3, size });
+    const first = handle({ type: "render", job: 2, size, stages: ALL_STAGES });
+    const second = handle({ type: "render", job: 3, size, stages: ALL_STAGES });
     gate.resolve();
     await Promise.all([first, second]);
 
@@ -560,7 +567,7 @@ describe("createRenderer", () => {
       },
     });
 
-    const screen = handle({ type: "render", job: 2, size });
+    const screen = handle({ type: "render", job: 2, size, stages: ALL_STAGES });
     const saved = handle({ ...exportRequest, job: 3 });
     await handle({ type: "clear", job: 4 });
     gate.resolve();
@@ -623,7 +630,7 @@ describe("createRenderer", () => {
     const createGl = vi.fn(() => gl);
     const { handle, render } = await loaded({ createGl });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
     await handle({ ...exportRequest, job: 3 });
 
     expect(createGl).toHaveBeenCalledTimes(1);
@@ -633,7 +640,7 @@ describe("createRenderer", () => {
   it("marks exports for readback and screens for display", async () => {
     const { handle, render } = await loaded();
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
     await handle({ ...exportRequest, job: 3 });
 
     expect(render.mock.calls.map(([, input]) => input.readback)).toEqual([false, true]);
@@ -682,7 +689,7 @@ describe("createRenderer", () => {
     await handle({ type: "warm" });
     await handle({ type: "attach", canvas: surface() });
     await handle({ type: "load", job: 1, file: file(4) });
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(grain).toHaveBeenCalledTimes(1);
     expect(createGl).toHaveBeenCalledTimes(1);
@@ -704,7 +711,7 @@ describe("createRenderer", () => {
   it("renders without GL when WebGL2 is unavailable", async () => {
     const { handle, render } = await loaded({ createGl: () => null });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(render.mock.calls[0]?.[1].gl).toBeNull();
   });
@@ -724,7 +731,7 @@ describe("createRenderer", () => {
   it("reports a screen render that quietly does nothing", async () => {
     const { handle, replies } = await loaded({ render: async () => false });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "screen" });
   });
@@ -733,7 +740,7 @@ describe("createRenderer", () => {
     const { handle, replies } = setup();
     await handle({ type: "load", job: 1, file: file(4) });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
 
     expect(replies.at(-1)).toMatchObject({ type: "failed", job: 2, kind: "screen" });
   });
@@ -768,6 +775,8 @@ function store() {
   return { files, events, saved };
 }
 
+const FRAME_SECONDS = 0.04;
+
 function exporter(count = 3, sound?: ExportSound) {
   const closed: number[] = [];
   const frames = Array.from(
@@ -778,7 +787,8 @@ function exporter(count = 3, sound?: ExportSound) {
   const started: VideoExportJob[] = [];
   const exportVideo: ExportVideo = async (job) => {
     started.push(job);
-    for (const frame of frames) treated.push(await job.treat(frame));
+    for (const [index, frame] of frames.entries())
+      treated.push(await job.treat(frame, index * FRAME_SECONDS));
     return { type: "video/mp4", extension: "mp4", codec: "avc", ...(sound && { sound }) };
   };
   return { exportVideo, frames, treated, started, closed };
@@ -794,7 +804,7 @@ async function loadedVideo(overrides: Partial<RendererDeps> = {}) {
   return { ...made, ...saving, canvas, screenFrames: source.frames };
 }
 
-const videoExportRequest = { type: "export-video", job: 2, size } as const;
+const videoExportRequest = { type: "export-video", job: 2, size, stages: ALL_STAGES } as const;
 
 describe("createRenderer exporting a Video", () => {
   it("treats every Frame in order and posts the finished file", async () => {
@@ -890,7 +900,7 @@ describe("createRenderer exporting a Video", () => {
     const { handle, render, canvas, screenFrames } = await loadedVideo({ exportVideo });
 
     await handle(videoExportRequest);
-    await handle({ type: "render", job: 3, size });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES });
 
     expect(render.mock.calls.at(-1)).toEqual([
       canvas,
@@ -964,7 +974,7 @@ describe("createRenderer exporting a Video", () => {
       exportVideo: async (job) => {
         job.onProgress(0);
         for (const [index, frame] of frames.entries()) {
-          await job.treat(frame);
+          await job.treat(frame, index * FRAME_SECONDS);
           job.onProgress((index + 1) / 4);
         }
         return { type: "video/mp4", extension: "mp4", codec: "avc" };
@@ -1150,7 +1160,7 @@ describe("createRenderer cleaning up after a Video Export", () => {
   it("keeps the temporary file while nothing else happens", async () => {
     const { handle, events } = await exportedVideo();
 
-    await handle({ type: "render", job: 3, size });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES });
 
     expect(events).toEqual([]);
   });
@@ -1307,7 +1317,7 @@ describe("createRenderer probing Video Export sizes", () => {
       probeVideo: async () => "accepted",
     });
 
-    await handle({ type: "render", job: 2, size });
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
     await handle(probe);
     await handle({ ...videoExportRequest, job: 3 });
 
@@ -1317,5 +1327,89 @@ describe("createRenderer probing Video Export sizes", () => {
       "probed",
       "exported",
     ]);
+  });
+});
+
+describe("Stages", () => {
+  const stages = { ...ALL_STAGES, tilt: false, glass: false };
+
+  it("renders the Screen with the Stages it was asked for", async () => {
+    const { handle, render, canvas } = await loaded();
+
+    await handle({ type: "render", job: 2, size, stages });
+
+    expect(render).toHaveBeenCalledWith(canvas, expect.objectContaining({ stages }));
+  });
+
+  it("exports a Still with the Stages it was asked for", async () => {
+    const { handle, render } = await loaded();
+
+    await handle({ type: "export", job: 2, size, format: "image/png", stages });
+
+    expect(render.mock.calls.at(-1)?.[1]).toMatchObject({ stages, readback: true });
+  });
+
+  it("exports every Frame of a Video with the Stages it was asked for", async () => {
+    const { exportVideo } = exporter();
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "export-video", job: 2, size, stages });
+
+    expect(render.mock.calls.map(([, input]) => input.stages)).toEqual([stages, stages, stages]);
+  });
+});
+
+describe("Grain across the Frames of a Video", () => {
+  const seeds = (render: { mock: { calls: [unknown, RenderInput][] } }) =>
+    render.mock.calls.map(([, input]) => input.grainSeed);
+
+  it("leaves the Grain of a Still where it always is", async () => {
+    const { handle, render } = await loaded();
+
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES });
+    await handle({ type: "export", job: 3, size, stages: ALL_STAGES, format: "image/png" });
+
+    expect(seeds(render)).toEqual([undefined, undefined]);
+  });
+
+  it("places the Grain by the time of the Frame on the Screen", async () => {
+    const { handle, render } = await loadedVideo();
+
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 2 });
+    await handle({ type: "render", job: 3, size, stages: ALL_STAGES, time: 12.5 });
+    await handle({ type: "render", job: 4, size, stages: ALL_STAGES, time: 12.5 });
+
+    expect(seeds(render)).toEqual([2000, 12500, 12500]);
+  });
+
+  it("saves a Frame with the Grain the Screen shows for it", async () => {
+    const { handle, render } = await loadedVideo();
+    await handle({ type: "render", job: 2, size, stages: ALL_STAGES, time: 12.5 });
+
+    await handle({ type: "export", job: 3, size, stages: ALL_STAGES, format: "image/png" });
+
+    expect(seeds(render)).toEqual([12500, 12500]);
+  });
+
+  it("places the Grain by the time of each Frame of a Video Export, so no two match", async () => {
+    const { exportVideo } = exporter();
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "export-video", job: 2, size, stages: ALL_STAGES });
+
+    expect(seeds(render)).toEqual([0, 40, 80]);
+  });
+
+  it("gives a Frame of a Video Export the Grain the Screen shows at the same time", async () => {
+    const exportVideo: ExportVideo = async (job) => {
+      await job.treat(bitmap(40, 30), 12.5);
+      return { type: "video/mp4", extension: "mp4", codec: "avc" };
+    };
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "render", job: 2, size, time: 12.5, stages: ALL_STAGES });
+    await handle({ type: "export-video", job: 3, size, stages: ALL_STAGES });
+
+    expect(seeds(render)).toEqual([12500, 12500]);
   });
 });

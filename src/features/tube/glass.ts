@@ -88,7 +88,7 @@ function within(context: Canvas2D, areas: readonly Area[] | false, paint: () => 
   context.restore();
 }
 
-export function applyEffects(context: Canvas2D, box: Box, unit: number, software = false) {
+export function applyGlass(context: Canvas2D, box: Box, unit: number, software = false) {
   const { width, height } = box;
   within(context, software && [[0, 0, 0.34 * width + 0.138 * height, height]], () =>
     fillLinear(context, box, 112, [

@@ -1,3 +1,7 @@
+import type { SwitchableStage } from "@features/tube/stages";
+
+import { SWITCHABLE_STAGES } from "@features/tube/stages";
+
 import type { ClientKind, Size } from "#golden/pipeline.ts";
 import type { Faults, PathName } from "#golden/probe.ts";
 import type { SourceName } from "#golden/sources.ts";
@@ -18,6 +22,8 @@ type DirectSpec = {
   path?: PathName;
   slow?: boolean;
   fails?: string;
+  without?: readonly SwitchableStage[];
+  grainSeed?: number;
 };
 
 type TriadsSpec = { source: SourceName; gl: boolean; grain: boolean; pixelScale: number };
@@ -68,6 +74,7 @@ function shown(source: SourceName, fraction: number, unit: number): Size {
 
 function pathOf(spec: DirectSpec): PathName {
   if (spec.path) return spec.path;
+  if (spec.without?.includes("glow")) return spec.gl ? "gl-no-glow" : "cpu-no-glow";
   if (spec.gl) return "gl";
   return spec.faults?.filter === true ? "cpu-scaled" : "cpu";
 }
@@ -75,7 +82,9 @@ function pathOf(spec: DirectSpec): PathName {
 function directId(spec: DirectSpec): string {
   const route = spec.gl ? "gl" : spec.faults?.filter === true ? "cpu-scaled" : "cpu";
   const grain = spec.grain ? "grain" : "plain";
-  return `direct/${spec.source}/${route}/${grain}/${spec.mode}-${sizeLabel(spec.size)}`;
+  const without = spec.without ? `/without-${spec.without.join("-")}` : "";
+  const seed = spec.grainSeed === undefined ? "" : `/grain-seed-${spec.grainSeed}`;
+  return `direct/${spec.source}/${route}/${grain}/${spec.mode}-${sizeLabel(spec.size)}${without}${seed}`;
 }
 
 function direct(spec: DirectSpec): Case {
@@ -227,6 +236,25 @@ function fallbackMatrix(): Case[] {
     automatic("edge", at(4096, 4096, 3.6), "gl", true),
     automatic("edge", at(4096, 4097, 3.6), "cpu", true),
   ];
+}
+
+const SWITCHABLE = SWITCHABLE_STAGES.map(({ id }) => id);
+
+function stagesMatrix(): Case[] {
+  const choices = [...SWITCHABLE.map((id) => [id]), SWITCHABLE];
+  return choices.flatMap((without) =>
+    [true, false].map((gl) =>
+      direct({ source: "small", gl, grain: true, mode: "export", size: SMALL_FULL, without }),
+    ),
+  );
+}
+
+function grainMatrix(): Case[] {
+  return [1, 2].flatMap((grainSeed) =>
+    [true, false].map((gl) =>
+      direct({ source: "small", gl, grain: true, mode: "export", size: SMALL_FULL, grainSeed }),
+    ),
+  );
 }
 
 function triadsMatrix(): Case[] {
@@ -467,6 +495,8 @@ export const CASES: Case[] = [
   ...oddMatrix(),
   ...photoMatrix(),
   ...fallbackMatrix(),
+  ...stagesMatrix(),
+  ...grainMatrix(),
   ...triadsMatrix(),
   ...protocolMatrix(),
   ...encodeMatrix(),

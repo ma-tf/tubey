@@ -1,4 +1,4 @@
-import { gradientLine } from "@features/tube/effects";
+import { gradientLine } from "@features/tube/glass";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("gradientLine", () => {

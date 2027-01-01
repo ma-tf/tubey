@@ -31,6 +31,8 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 - `src/features/tube/video-export.ts` — Video Export without a browser: its
   types, format and bitrate choice, even sizes, the resolution choices, the
   sound outcome, the conversion timing and the time-remaining estimate
+- `src/features/tube/stages.ts` — the switchable Stages of the Effect and
+  their saved choice
 - `src/features/tube/export-files.ts`, `export-sweep.ts` — temporary Export
   files in the origin private file system, and their clean-up
 - `src/components/ui/` — UI components (`button`, `card`, `dialog`,
@@ -40,8 +42,8 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 - `src/assets/examples/` — gallery images, with sources in `CREDITS.md`
 - `scripts/linter-rules/` — custom Oxlint rules
 - `GLOSSARY.md` — the domain terms (Source, Still, Video, Frame, Screen,
-  Export); use them in code, tests, commits and docs. UI copy keeps plain
-  words ("image", "video", "frame")
+  Export, Effect, Stage); use them in code, tests, commits and docs. UI copy
+  keeps plain words ("image", "video", "frame")
 - `docs/adr/` — architecture decision records
 
 Video runs only in the worker, through WebCodecs. It has no main-thread

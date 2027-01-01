@@ -572,6 +572,54 @@
       "sha256": "cfe71fef720ac3048e5dd50d089829ca84e20fc28b2b42e6f4919b0732f59e9f",
       "path": "cpu"
     },
+    "direct/small/cpu/grain/export-960x720@3.6/grain-seed-1": {
+      "width": 960,
+      "height": 720,
+      "sha256": "a4d2f74f24f7280b51c9b4a4aceddf6959047ece8a2969a2ab87c1736cad0b58",
+      "path": "cpu"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/grain-seed-2": {
+      "width": 960,
+      "height": 720,
+      "sha256": "bd87f8daf89d179f66b24518cd75edebff11eafa6d19304cfbeba03cca101e42",
+      "path": "cpu"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-glass": {
+      "width": 960,
+      "height": 720,
+      "sha256": "800c63861b7f90f1db6d7fd6efdaf854a0cd27aebcf37eb652f52aeea03c70d7",
+      "path": "cpu"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-glow": {
+      "width": 960,
+      "height": 720,
+      "sha256": "3610a4916896b54c563409acdc6b0024f470d49c18c58ad4a51b60a1a9d698f4",
+      "path": "cpu-no-glow"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-grain": {
+      "width": 960,
+      "height": 720,
+      "sha256": "d1775ca1d0ba38b30f012c4b05ae0c44614e926fb5c7239a8e28a389a22ec0c4",
+      "path": "cpu"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-grain-tone-tilt-glow-glass": {
+      "width": 960,
+      "height": 720,
+      "sha256": "9d404887f535869e6d79fe22ce310627857fd98347c916ecbaab1bf03bebf69f",
+      "path": "cpu-no-glow"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-tilt": {
+      "width": 960,
+      "height": 720,
+      "sha256": "8c467460982d460666d96708620dda1740209d08cbd677b7ca8aae6da1bf82b8",
+      "path": "cpu"
+    },
+    "direct/small/cpu/grain/export-960x720@3.6/without-tone": {
+      "width": 960,
+      "height": 720,
+      "sha256": "b89d5b098622fe0bff5d31e3e38a8f2cbdee13a9e3f0c9921b5a2d4fa59892cc",
+      "path": "cpu"
+    },
     "direct/small/cpu/grain/screen-480x360@1": {
       "width": 480,
       "height": 360,
@@ -594,6 +642,54 @@
       "width": 960,
       "height": 720,
       "sha256": "526c3b775f196f88cc1fc8a345a7efc81479b874fe787a693e1814fb43b18b68",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/grain-seed-1": {
+      "width": 960,
+      "height": 720,
+      "sha256": "75a57b6c90bbe2e19b024616ac41122719e375dc3ca763e76284eac711939241",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/grain-seed-2": {
+      "width": 960,
+      "height": 720,
+      "sha256": "3a51b52d40317667acd79914651f439d87c41d5f50e4ca38fddf1656471429a1",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-glass": {
+      "width": 960,
+      "height": 720,
+      "sha256": "c2e9d59835b0f685d40e1c040b204db564d3965b25855529af88b9edfba209d8",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-glow": {
+      "width": 960,
+      "height": 720,
+      "sha256": "62a27babb5d0564a30e6903f9cd5aef531c6e7db02b4ceb7d43fbe6717078a1c",
+      "path": "gl-no-glow"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-grain": {
+      "width": 960,
+      "height": 720,
+      "sha256": "f72b1702ba8ed8edf63e16b9ab44cfdca1729e3bea12cf9fcc94876146fd012e",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-grain-tone-tilt-glow-glass": {
+      "width": 960,
+      "height": 720,
+      "sha256": "6868070455e6a2227297fa75629d38faa7784e1457eb3d77a1e049c751e255ac",
+      "path": "gl-no-glow"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-tilt": {
+      "width": 960,
+      "height": 720,
+      "sha256": "cc287c227a3c97dcad94b8b1b4350367e7eca09b436b37810739fefa774628fc",
+      "path": "gl"
+    },
+    "direct/small/gl/grain/export-960x720@3.6/without-tone": {
+      "width": 960,
+      "height": 720,
+      "sha256": "3452d9ae203f45fa51b2a3e35fcd3865670d13fcf57603883b3c4b0caa49936d",
       "path": "gl"
     },
     "direct/small/gl/grain/screen-480x360@1": {

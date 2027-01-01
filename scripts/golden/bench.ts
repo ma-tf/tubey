@@ -1,3 +1,5 @@
+import { ALL_STAGES } from "@features/tube/stages";
+
 import type { Size } from "#golden/pipeline.ts";
 import type { SourceName } from "#golden/sources.ts";
 
@@ -13,7 +15,7 @@ import {
 } from "#golden/pipeline.ts";
 import { sourceBlob } from "#golden/sources.ts";
 
-type Stages = Record<string, number>;
+type Timings = Record<string, number>;
 
 type Scenario = {
   source: SourceName;
@@ -96,14 +98,14 @@ function createRig(): Rig | null {
   return gl && context ? { gl, context } : null;
 }
 
-function tracePasses(context: WebGL2RenderingContext, stages: Stages) {
+function tracePasses(context: WebGL2RenderingContext, timings: Timings) {
   const draw = context.drawArrays.bind(context);
   const upload = context.texImage2D.bind(context) as (...args: unknown[]) => void;
   let last = now();
   let pass = 0;
   const lap = (name: string) => {
     settle(context);
-    stages[name] = now() - last;
+    timings[name] = now() - last;
     last = now();
   };
   Object.assign(context, {
@@ -137,9 +139,9 @@ function markedTarget(mark: () => void): OffscreenCanvas {
   return target;
 }
 
-async function shoot(scenario: Scenario, shot: Shot): Promise<Stages> {
+async function shoot(scenario: Scenario, shot: Shot): Promise<Timings> {
   const readback = scenario.mode === "export";
-  const stages: Stages = {};
+  const timings: Timings = {};
   const marks = { samples: 0, glStart: 0, glEnd: 0, glowStart: 0, painted: 0 };
   const target = markedTarget(() => {
     marks.painted ||= now();
@@ -148,7 +150,7 @@ async function shoot(scenario: Scenario, shot: Shot): Promise<Stages> {
   const gl = rig && {
     render: (...args: Parameters<Gl["render"]>) => {
       marks.glStart = now();
-      const stop = shot.trace === true ? tracePasses(rig.context, stages) : undefined;
+      const stop = shot.trace === true ? tracePasses(rig.context, timings) : undefined;
       const lit = rig.gl.render(...args);
       stop?.();
       settle(rig.context);
@@ -163,6 +165,7 @@ async function shoot(scenario: Scenario, shot: Shot): Promise<Stages> {
     size: scenario.size,
     readback,
     gl,
+    stages: ALL_STAGES,
     target,
     isStale: () => {
       marks.samples ||= now();
@@ -175,19 +178,19 @@ async function shoot(scenario: Scenario, shot: Shot): Promise<Stages> {
   });
   flush(target, readback);
   const finished = now();
-  stages["samples"] = marks.samples - started;
+  timings["samples"] = marks.samples - started;
   if (marks.glEnd !== 0) {
-    stages["gl"] = marks.glEnd - marks.glStart;
-    stages["composite"] = finished - marks.glEnd;
+    timings["gl"] = marks.glEnd - marks.glStart;
+    timings["composite"] = finished - marks.glEnd;
   } else {
-    stages["cpuTriads"] = marks.glowStart - marks.samples;
-    stages["cpuGlow"] = marks.painted - marks.glowStart;
-    stages["composite"] = finished - marks.painted;
+    timings["cpuTriads"] = marks.glowStart - marks.samples;
+    timings["cpuGlow"] = marks.painted - marks.glowStart;
+    timings["composite"] = finished - marks.painted;
   }
-  stages["render"] = finished - started;
-  if (readback) stages["encodePng"] = (await timed(() => encodeSurface(target, "image/png")))[1];
-  stages["total"] = stages["render"] + (stages["encodePng"] ?? 0);
-  return stages;
+  timings["render"] = finished - started;
+  if (readback) timings["encodePng"] = (await timed(() => encodeSurface(target, "image/png")))[1];
+  timings["total"] = timings["render"] + (timings["encodePng"] ?? 0);
+  return timings;
 }
 
 const WARM_WAIT = 3000;
@@ -197,9 +200,9 @@ async function viaWorker(
   blob: Blob,
   rounds: number,
   warm = false,
-): Promise<Stages[]> {
+): Promise<Timings[]> {
   const client = createClient("bench");
-  const runs: Stages[] = [];
+  const runs: Timings[] = [];
   client.attach();
   try {
     if (warm) {
@@ -214,9 +217,15 @@ async function viaWorker(
       });
       const [reply, draw] = await timed(async () => {
         if (scenario.mode === "screen")
-          client.send({ type: "render", job: job + 1, size: scenario.size });
+          client.send({ type: "render", job: job + 1, size: scenario.size, stages: ALL_STAGES });
         else
-          client.send({ type: "export", job: job + 1, size: scenario.size, format: "image/png" });
+          client.send({
+            type: "export",
+            job: job + 1,
+            size: scenario.size,
+            format: "image/png",
+            stages: ALL_STAGES,
+          });
         const answer = await client.reply(job + 1);
         if (scenario.mode === "screen") await client.settle();
         return answer;
@@ -230,8 +239,8 @@ async function viaWorker(
   return runs;
 }
 
-async function repeated(count: number, run: () => Promise<Stages>): Promise<Stages[]> {
-  const runs: Stages[] = [];
+async function repeated(count: number, run: () => Promise<Timings>): Promise<Timings[]> {
+  const runs: Timings[] = [];
   for (let index = 0; index < count; index += 1) runs.push(await run());
   return runs;
 }
@@ -246,13 +255,13 @@ export async function runBench(name: string, iterations: number) {
   const [rig, glInit] = await timed(() => (scenario.gl ? createRig() : null));
   if (scenario.gl && !rig) throw new Error("WebGL2 did not initialise");
   const first = await shoot(scenario, { source, grain, rig });
-  const cold: Stages = { decode, grain: grainLoad, glInit, ...first };
+  const cold: Timings = { decode, grain: grainLoad, glInit, ...first };
   cold["total"] = (first["total"] ?? 0) + decode + grainLoad + glInit;
   const fresh = await repeated(rounds, async () => {
     const bitmap = await decodeSource(blob);
-    const stages = await shoot(scenario, { source: bitmap, grain, rig });
+    const timings = await shoot(scenario, { source: bitmap, grain, rig });
     bitmap.close();
-    return stages;
+    return timings;
   });
   const repeat = await repeated(scenario.heavy === true ? 1 : rounds, () =>
     shoot(scenario, { source, grain, rig }),
@@ -261,9 +270,9 @@ export async function runBench(name: string, iterations: number) {
   const passes = used
     ? await repeated(Math.min(3, rounds), async () => {
         const bitmap = await decodeSource(blob);
-        const stages = await shoot(scenario, { source: bitmap, grain, rig, trace: true });
+        const timings = await shoot(scenario, { source: bitmap, grain, rig, trace: true });
         bitmap.close();
-        return stages;
+        return timings;
       })
     : [];
   const heavy = scenario.heavy === true;

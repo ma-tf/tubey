@@ -3,6 +3,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
 import type { RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
+import type { SwitchableStage, Stages } from "@features/tube/stages";
 import type { Transport } from "@features/tube/transport";
 import type { VideoFailure } from "@features/tube/video";
 import type { EncoderAnswer, FramesDone } from "@features/tube/video-export";
@@ -28,6 +29,7 @@ import {
   type Resolution,
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
+import { readStages, stagesKey, writeStages } from "@features/tube/stages";
 import { createTransport } from "@features/tube/transport";
 import {
   VIDEO_FORMATS,
@@ -345,7 +347,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   };
 }
 
-function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>) {
+function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>, stages: Stages) {
   const { source, transportRef, requestedKeyRef, requestedTimeRef, renderedKey } = renderer;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const untreatedRef = useRef<HTMLCanvasElement>(null);
@@ -355,7 +357,7 @@ function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>) {
   const sentLayoutRef = useRef<string | null>(null);
   const time = source?.kind === "video" ? source.time : undefined;
   const layoutKey = source ? `${source.job}:${tick}` : null;
-  const renderKey = layoutKey === null ? null : `${layoutKey}:${time ?? ""}`;
+  const renderKey = layoutKey === null ? null : `${layoutKey}:${time ?? ""}:${stagesKey(stages)}`;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -375,11 +377,13 @@ function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>) {
       type: "render",
       job: jobs.next("screen"),
       size,
+      stages,
       ...(time !== undefined && { time }),
     });
   }, [
     source,
     time,
+    stages,
     layoutKey,
     renderKey,
     renderedKey,
@@ -467,7 +471,12 @@ export function useTube() {
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, silent, error, setSource, setSaving, setSilent, setError } = renderer;
   const { exporting, beginExport, endSave } = renderer;
-  const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
+  const [stages, setStages] = useState(readStages);
+  const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(
+    jobs,
+    renderer,
+    stages,
+  );
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const options = useExportOptions(source);
   const { formats, maxExport, setResolution } = options;
@@ -488,6 +497,7 @@ export function useTube() {
       type: "export-video",
       job: jobs.next("export"),
       size: { ...size, unit: size.width / displayWidthRef.current },
+      stages,
     });
   };
 
@@ -509,6 +519,13 @@ export function useTube() {
     videoResolution,
     error,
     warm: renderer.warm,
+    stages,
+    onStageChange: (id: SwitchableStage, on: boolean) => {
+      const next = { ...stages, [id]: on };
+      setError(null);
+      setStages(next);
+      writeStages(next);
+    },
     onResolutionChange: setResolution,
     onFile: (next: File) => {
       fileNameRef.current = baseName(next.name);
@@ -548,6 +565,7 @@ export function useTube() {
         job: jobs.next("export"),
         size: { ...size, unit: size.width / displayWidthRef.current },
         format,
+        stages,
       });
     },
   };

@@ -49,6 +49,23 @@ function DropdownMenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
   return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
 
+const TICKED_ITEM_CLASS =
+  "flex cursor-default items-center justify-between gap-3 px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
+
+function TickSlot({
+  indicator: Indicator,
+}: {
+  indicator: typeof MenuPrimitive.RadioItemIndicator | typeof MenuPrimitive.CheckboxItemIndicator;
+}) {
+  return (
+    <span className="flex size-4 items-center justify-center">
+      <Indicator>
+        <CheckIcon />
+      </Indicator>
+    </span>
+  );
+}
+
 function DropdownMenuRadioItem({
   children,
   ...props
@@ -56,17 +73,29 @@ function DropdownMenuRadioItem({
   return (
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className="flex cursor-default items-center justify-between gap-3 px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+      className={TICKED_ITEM_CLASS}
       closeOnClick
       {...props}
     >
       {children}
-      <span className="flex size-4 items-center justify-center">
-        <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.RadioItemIndicator>
-      </span>
+      <TickSlot indicator={MenuPrimitive.RadioItemIndicator} />
     </MenuPrimitive.RadioItem>
+  );
+}
+
+function DropdownMenuCheckboxItem({
+  children,
+  ...props
+}: Omit<MenuPrimitive.CheckboxItem.Props, "className">) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={TICKED_ITEM_CLASS}
+      {...props}
+    >
+      {children}
+      <TickSlot indicator={MenuPrimitive.CheckboxItemIndicator} />
+    </MenuPrimitive.CheckboxItem>
   );
 }
 
@@ -79,4 +108,5 @@ export {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuCheckboxItem,
 };

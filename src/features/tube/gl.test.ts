@@ -3,6 +3,7 @@ import type { Surface } from "@features/tube/surface";
 
 import { blurTaps, createTriadGl, fitsLimits } from "@features/tube/gl";
 import { triadGrid } from "@features/tube/layout";
+import { ALL_STAGES } from "@features/tube/stages";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 function fakeGl() {
@@ -29,8 +30,8 @@ function fakeGl() {
     },
   } as unknown as Surface;
   const renderer = createTriadGl(() => surface);
-  const render = (samples: Surface, layout: TriadGrid, sigma = 3) =>
-    renderer?.render(samples, layout, sigma) ?? null;
+  const render = (samples: Surface, layout: TriadGrid, sigma = 3, stages = ALL_STAGES) =>
+    renderer?.render(samples, layout, sigma, stages) ?? null;
   return { state, surface, render };
 }
 
@@ -100,6 +101,27 @@ describe("the GL result cache", () => {
     render(first, layout, 2);
 
     expect(state.draws).toBe(24);
+  });
+
+  it("draws again when Tone, Tilt or Glow is switched, with no blur passes without Glow", () => {
+    const { state, render } = fakeGl();
+
+    render(first, layout);
+    render(first, layout, 3, { ...ALL_STAGES, tone: false });
+    render(first, layout, 3, { ...ALL_STAGES, tilt: false });
+    render(first, layout, 3, { ...ALL_STAGES, glow: false });
+
+    expect(state.draws).toBe(14);
+  });
+
+  it("reuses the render when only Grain or Glass is switched", () => {
+    const { state, surface, render } = fakeGl();
+
+    render(first, layout);
+
+    expect(render(first, layout, 3, { ...ALL_STAGES, glass: false })).toBe(surface);
+    expect(render(first, layout, 3, { ...ALL_STAGES, grain: false })).toBe(surface);
+    expect(state.draws).toBe(4);
   });
 
   it("forgets a render that ended in a GL error", () => {

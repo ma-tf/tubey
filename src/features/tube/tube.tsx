@@ -9,6 +9,7 @@ import { Button } from "@components/ui/button";
 import { Card, CardContent, CardFooter } from "@components/ui/card";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -36,6 +37,7 @@ import { TubeGallery } from "@features/tube/gallery";
 import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
+import { SWITCHABLE_STAGES, type SwitchableStage, type Stages } from "@features/tube/stages";
 import { useTube, type ExportProgress, type TubeError } from "@features/tube/use-tube";
 import { choiceFor, lacksEncoder, maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
@@ -161,6 +163,8 @@ export function TubeScreen({
   formats,
   resolution,
   videoResolution = resolution,
+  stages,
+  onStageChange,
   onResolutionChange,
   onSeek,
   onSave,
@@ -182,6 +186,8 @@ export function TubeScreen({
   formats: readonly ImageType[];
   resolution: Resolution;
   videoResolution?: Resolution | undefined;
+  stages: Stages;
+  onStageChange: (id: SwitchableStage, on: boolean) => void;
   onResolutionChange: (resolution: Resolution) => void;
   onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
@@ -271,6 +277,23 @@ export function TubeScreen({
       </CardContent>
       <CardFooter>
         <div className="flex w-full flex-wrap justify-end gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" disabled={saving} />}>
+              Effect
+              <CaretDownIcon data-icon="inline-end" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent aria-label="Parts of the effect">
+              {SWITCHABLE_STAGES.map(({ id, label }) => (
+                <DropdownMenuCheckboxItem
+                  key={id}
+                  checked={stages[id]}
+                  onCheckedChange={(on) => onStageChange(id, on)}
+                >
+                  {label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" disabled={saving} />}>
               {resolution.label}

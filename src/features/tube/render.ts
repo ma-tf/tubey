@@ -1,7 +1,8 @@
 import type { TriadGl } from "@features/tube/gl";
+import type { Stages } from "@features/tube/stages";
 import type { CreateSurface, Size, Surface } from "@features/tube/surface";
 
-import { applyEffects } from "@features/tube/effects";
+import { applyGlass } from "@features/tube/glass";
 import { SOURCE_CELL } from "@features/tube/layout";
 import { context2d, isOffscreen } from "@features/tube/surface";
 import { paintTriads } from "@features/tube/triads";
@@ -36,6 +37,8 @@ export type RenderInput = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
+  stages: Stages;
+  grainSeed?: number | undefined;
 };
 
 export function flatWidth(outputWidth: number, compositionWidth: number, cell: number): number {
@@ -47,11 +50,14 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   const width = input.picture.width * COMPOSITION_SCALE;
   const height = input.picture.height * COMPOSITION_SCALE;
   const flat = input.createSurface(1, 1);
+  const { stages } = input;
   const gl = input.readback && cpuExport(input.width, input.height) ? null : input.gl;
   const painted = await paintTriads(flat, {
     gl,
     source: input.picture,
-    grain: input.grain,
+    grain: stages.grain ? input.grain : undefined,
+    stages,
+    grainSeed: input.grainSeed,
     width,
     height,
     pixelScale: flatWidth(input.width, width, SOURCE_CELL) / width,
@@ -66,7 +72,7 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   if (!context) return false;
   context.imageSmoothingQuality = "high";
   context.drawImage(painted, 0, 0, input.width, input.height);
-  applyEffects(context, input, input.unit, input.readback && isOffscreen(target));
+  if (stages.glass) applyGlass(context, input, input.unit, input.readback && isOffscreen(target));
   return true;
 }
 

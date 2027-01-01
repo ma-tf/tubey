@@ -16,6 +16,7 @@ uniform ivec2 grid;
 uniform ivec2 sampleSize;
 uniform mat3 forwardTilt;
 uniform mat3 inverseTilt;
+uniform bool applyTone;
 out vec4 colour;
 
 const float PIXEL = 0.5641895835477563;
@@ -73,10 +74,10 @@ vec3 triad(int row, int column, vec2 pixel) {
   float green = channel(greenAt, 1);
   float blue = channel(blueAt, 2);
   float luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  vec3 toned = floor(vec3(tone(red, luma), tone(green, luma), tone(blue, luma)) + 0.5);
+  vec3 colours = applyTone ? floor(vec3(tone(red, luma), tone(green, luma), tone(blue, luma)) + 0.5) : vec3(red, green, blue);
   float whole = 0.5 * disc(pixel, centre, cell * 0.5);
   float primary = cell * 0.28;
-  return toned * vec3(
+  return colours * vec3(
     whole + disc(pixel, redAt, primary),
     whole + disc(pixel, greenAt, primary),
     whole + disc(pixel, blueAt, primary)
