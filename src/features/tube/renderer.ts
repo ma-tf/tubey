@@ -226,10 +226,9 @@ export function createRenderer(deps: RendererDeps) {
       }
     };
     try {
-      const frameSize = { width: size.width, height: size.height };
       const { type, sound } = await deps.exportVideo({
         source,
-        size: frameSize,
+        size: { width: size.width, height: size.height },
         treat,
         file,
         signal: stop.signal,
@@ -260,10 +259,10 @@ export function createRenderer(deps: RendererDeps) {
     const source = videoFile;
     if (!source || videoJob !== job) return;
     const asked = deps.probeVideo?.(source, evenSize(size)).catch(() => "accepted" as const);
-    const answer = (await asked) ?? "unavailable";
+    const answer = (await asked) ?? "no-encoder";
     if (videoFile !== source || videoJob !== job) return;
-    if (answer === "unavailable")
-      deps.post({ type: "probed", job, size, accepted: false, unavailable: true });
+    if (answer === "no-encoder")
+      deps.post({ type: "probed", job, size, accepted: false, noEncoder: true });
     else deps.post({ type: "probed", job, size, accepted: answer === "accepted" });
   };
 

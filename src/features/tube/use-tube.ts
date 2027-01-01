@@ -1,9 +1,10 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
-import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
+import type { RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
+import type { VideoFailure } from "@features/tube/video";
 import type { FramesDone } from "@features/tube/video-export";
 import type { RefObject } from "react";
 
@@ -23,7 +24,7 @@ import {
   RESOLUTIONS,
   displaySize,
   exportSize,
-  isLargeImage,
+  isLargeSource,
   type Resolution,
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
@@ -41,13 +42,21 @@ const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
 type LoadedSource = SourceInfo & { job: number };
-type Probed = { job: number; accepted: Record<string, boolean>; unavailable: boolean };
+type Probed = { job: number; accepted: Record<string, boolean>; noEncoder: boolean };
 
 const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
 
 const sizeKey = ({ width, height }: ExportSize) => `${width}x${height}`;
 
-export type TubeError = JobKind | FailureReason | "video" | "frame-size" | "video-size" | "crashed";
+export type TubeError =
+  | "screen"
+  | "picture"
+  | "video"
+  | "still-size"
+  | "frame-size"
+  | "video-size"
+  | VideoFailure
+  | "crashed";
 
 export type ExportProgress = { progress: number; remaining: number | null };
 
@@ -187,7 +196,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
-  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {}, unavailable: false });
+  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {}, noEncoder: false });
 
   const endSave = useCallback(() => {
     exportRef.current = null;
@@ -226,11 +235,11 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           const { job, size, accepted } = reply;
           setProbed((known) => {
             if (job < known.job) return known;
-            const earlier = job === known.job ? known : { accepted: {}, unavailable: false };
+            const earlier = job === known.job ? known : { accepted: {}, noEncoder: false };
             return {
               job,
               accepted: { ...earlier.accepted, [sizeKey(size)]: accepted },
-              unavailable: earlier.unavailable || reply.unavailable === true,
+              noEncoder: earlier.noEncoder || reply.noEncoder === true,
             };
           });
           return;
@@ -255,21 +264,23 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
         } else if (reply.type === "exported") {
           endSave();
           setSilent(reply.silent === true);
-          const video = videoFormatFor(reply.blob.type);
-          const { extension } = video ?? formatFor(reply.blob.type);
-          const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
+          const videoFormat = videoFormatFor(reply.blob.type);
+          const { extension } = videoFormat ?? formatFor(reply.blob.type);
+          const suffix = kindRef.current === "video" && !videoFormat ? "-frame-tube" : "-tube";
           const name = `${fileNameRef.current}${suffix}.${extension}`;
-          downloadBlob(reply.blob, name, video ? "held" : "brief", reply.file);
+          downloadBlob(reply.blob, name, videoFormat ? "held" : "brief", reply.file);
         } else {
-          const video = reply.kind === "export" && exportRef.current !== null;
+          const wasVideoExport = reply.kind === "export" && exportRef.current !== null;
           if (reply.kind === "screen") {
             settleRender();
             showShownTime();
           } else endSave();
-          const frame = kindRef.current === "video";
-          if (reply.reason === "size" && reply.kind === "export" && frame)
-            setError(video ? "video-size" : "frame-size");
-          else setError(reply.reason ?? (video ? "video" : reply.kind));
+          const sourceIsVideo = kindRef.current === "video";
+          const picture = reply.kind === "export" ? "picture" : "screen";
+          if (reply.reason !== "size")
+            setError(reply.reason ?? (wasVideoExport ? "video" : picture));
+          else if (reply.kind === "screen" || !sourceIsVideo) setError("still-size");
+          else setError(wasVideoExport ? "video-size" : "frame-size");
         }
       },
       () => {
@@ -373,14 +384,15 @@ function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>) {
 function useExportOptions(source: LoadedSource | null) {
   const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
   const [stillResolution, setStillResolution] = useState<Resolution>(RESOLUTIONS[0]);
-  const [videoChoice, setVideoChoice] = useState({ job: 0, resolution: VIDEO_RESOLUTION });
+  const [pickedForVideo, setPickedForVideo] = useState({ job: 0, resolution: VIDEO_RESOLUTION });
   const videoJob = source?.kind === "video" ? source.job : null;
-  const videoResolution = videoChoice.job === videoJob ? videoChoice.resolution : VIDEO_RESOLUTION;
+  const videoResolution =
+    pickedForVideo.job === videoJob ? pickedForVideo.resolution : VIDEO_RESOLUTION;
   const resolution = videoJob === null ? stillResolution : videoResolution;
   const setResolution = useCallback(
     (next: Resolution) => {
       if (videoJob === null) setStillResolution(next);
-      else setVideoChoice({ job: videoJob, resolution: next });
+      else setPickedForVideo({ job: videoJob, resolution: next });
     },
     [videoJob],
   );
@@ -406,7 +418,7 @@ function useExportOptions(source: LoadedSource | null) {
     if (fitting) setResolution(fitting);
   }, [source, maxExport, resolution, setResolution]);
 
-  const chosen = videoJob === null || videoChoice.job === videoJob;
+  const chosen = videoJob === null || pickedForVideo.job === videoJob;
   return { formats, maxExport, resolution, chosen, setResolution };
 }
 
@@ -473,12 +485,12 @@ export function useTube() {
     untreatedRef,
     originalUrl,
     rendering: renderKey !== null && renderKey !== renderer.renderedKey,
-    large: source !== null && isLargeImage(source.width, source.height),
+    large: source !== null && isLargeSource(source.width, source.height),
     source,
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     videoChoices: choices,
-    videoUnsupported: source?.kind === "video" && probed.job === source.job && probed.unavailable,
+    noVideoEncoder: source?.kind === "video" && probed.job === source.job && probed.noEncoder,
     saving,
     silent,
     exporting,

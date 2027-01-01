@@ -61,7 +61,7 @@ export function treatedTrackOptions(codec: VideoCodecName, size: ExportSize) {
 
 export type ExportVideo = (job: VideoExportJob) => Promise<VideoExportResult>;
 
-export type EncoderAnswer = "accepted" | "rejected" | "unavailable";
+export type EncoderAnswer = "accepted" | "rejected" | "no-encoder";
 
 export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<EncoderAnswer>;
 
@@ -111,9 +111,9 @@ export function videoChoices(
   accepted: (size: ExportSize) => boolean | undefined,
 ): VideoChoice[] {
   return RESOLUTIONS.map(({ id, scale }) => {
-    const frame = exportSize(width, height, scale);
-    const size = evenSize(frame);
-    const backed = frame.width <= limit.width && frame.height <= limit.height;
+    const scaled = exportSize(width, height, scale);
+    const size = evenSize(scaled);
+    const backed = scaled.width <= limit.width && scaled.height <= limit.height;
     return { id, size, available: backed ? accepted(size) : false };
   });
 }

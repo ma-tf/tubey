@@ -1,10 +1,10 @@
-import type { ExportSize } from "@features/tube/limits";
+import type { Size } from "@features/tube/surface";
 
 export type SourceKind = "still" | "video";
 
 export type SourceInfo =
-  | ({ kind: "still" } & ExportSize)
-  | ({ kind: "video"; duration: number; time: number } & ExportSize);
+  | ({ kind: "still" } & Size)
+  | ({ kind: "video"; duration: number; time: number } & Size);
 
 export function sourceKind(file: Blob | null | undefined): SourceKind | null {
   if (file?.type.startsWith("image/")) return "still";

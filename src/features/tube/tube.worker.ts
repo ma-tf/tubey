@@ -22,7 +22,7 @@ const exportVideo: ExportVideo = async (job) => {
 };
 
 const probeVideo: ProbeVideo = async (source, size) => {
-  if (typeof VideoEncoder === "undefined") return "unavailable";
+  if (typeof VideoEncoder === "undefined") return "no-encoder";
   const { probeVideoFile } = await import("@features/tube/video-encoder");
   return probeVideoFile(source, size);
 };

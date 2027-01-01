@@ -1,6 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { ExportSize } from "@features/tube/limits";
 import type { SourceKind } from "@features/tube/source";
+import type { Size } from "@features/tube/surface";
 import type { VideoChoice } from "@features/tube/video-export";
 import type { ChangeEvent, DragEvent, RefObject } from "react";
 
@@ -155,7 +156,7 @@ export function TubeScreen({
   position,
   maxExport,
   videoChoices,
-  videoUnsupported,
+  noVideoEncoder,
   saving,
   exporting,
   formats,
@@ -173,11 +174,11 @@ export function TubeScreen({
   originalUrl: string | null;
   rendering: boolean;
   large: boolean;
-  source: (ExportSize & { kind?: SourceKind }) | null;
+  source: (Size & { kind?: SourceKind }) | null;
   position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
   videoChoices?: readonly VideoChoice[] | null | undefined;
-  videoUnsupported?: boolean | undefined;
+  noVideoEncoder?: boolean | undefined;
   saving: boolean;
   exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
@@ -193,8 +194,8 @@ export function TubeScreen({
   const video = source?.kind === "video";
   const videoChoice = videoChoices?.find((choice) => choice.id === videoResolution.id);
   const videoFits = videoChoice ? videoChoice.available : true;
-  const largestExport = videoChoices ? maxVideoExport(videoChoices) : maxExport;
-  const videoLabel = videoUnsupported
+  const shownMaxExport = videoChoices ? maxVideoExport(videoChoices) : maxExport;
+  const videoLabel = noVideoEncoder
     ? "Save video (not supported)"
     : videoFits === false
       ? "Save video (too large)"
@@ -257,15 +258,15 @@ export function TubeScreen({
             This is a large {video ? "video" : "image"}, so it can take a while to process and save.
           </p>
         )}
-        {videoUnsupported && (
+        {noVideoEncoder && (
           <p className="mt-2 text-xs text-muted-foreground">
             This browser can’t save videos. Frames can still be saved as images.
           </p>
         )}
-        {largestExport && !videoUnsupported && (
+        {shownMaxExport && !noVideoEncoder && (
           <p className="mt-2 text-xs text-muted-foreground">
-            Maximum {videoChoices ? "video output" : "output"}: {largestExport.width} ×{" "}
-            {largestExport.height} px
+            Maximum {videoChoices ? "video output" : "output"}: {shownMaxExport.width} ×{" "}
+            {shownMaxExport.height} px
           </p>
         )}
       </CardContent>
@@ -283,7 +284,7 @@ export function TubeScreen({
                     ? exportSize(source.width, source.height, option.scale)
                     : null;
                   const tooLarge = size !== null && maxExport !== null && !fits(size, maxExport);
-                  const choice = videoUnsupported
+                  const choice = noVideoEncoder
                     ? undefined
                     : videoChoices?.find(({ id }) => id === option.id);
                   const differs =
@@ -333,7 +334,7 @@ export function TubeScreen({
                 pictureItems
               )}
               {onSaveVideo && (
-                <DropdownMenuItem disabled={!videoFits || videoUnsupported} onClick={onSaveVideo}>
+                <DropdownMenuItem disabled={!videoFits || noVideoEncoder} onClick={onSaveVideo}>
                   {videoLabel}
                 </DropdownMenuItem>
               )}
@@ -350,9 +351,9 @@ export function TubeScreen({
 
 const errorMessages: Record<TubeError, string> = {
   screen: "That file couldn’t be shown. Try another image or video.",
-  export: "The image couldn’t be saved. Try again or choose another format.",
+  picture: "The image couldn’t be saved. Try again or choose another format.",
   video: "The video couldn’t be exported. Try again.",
-  size: "This image is too large to save at this resolution. Choose a smaller resolution.",
+  "still-size": "This image is too large to save at this resolution. Choose a smaller resolution.",
   "frame-size": "This frame is too large to save at this resolution. Choose a smaller resolution.",
   "video-size": "This video is too large to save at this resolution. Choose a smaller resolution.",
   unsupported: "This browser can’t open videos. Images still work.",

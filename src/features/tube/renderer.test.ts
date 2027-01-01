@@ -1236,15 +1236,15 @@ describe("createRenderer probing Video Export sizes", () => {
   });
 
   it("says Video cannot be encoded here when there is no encoder to ask", async () => {
-    const none = await loadedVideo({ probeVideo: async () => "unavailable" });
+    const none = await loadedVideo({ probeVideo: async () => "no-encoder" });
     const without = await loadedVideo();
-    const unavailable = { type: "probed", job: 1, size: asked, accepted: false, unavailable: true };
+    const noEncoder = { type: "probed", job: 1, size: asked, accepted: false, noEncoder: true };
 
     await none.handle(probe);
     await without.handle(probe);
 
-    expect(none.replies.at(-1)).toEqual(unavailable);
-    expect(without.replies.at(-1)).toEqual(unavailable);
+    expect(none.replies.at(-1)).toEqual(noEncoder);
+    expect(without.replies.at(-1)).toEqual(noEncoder);
   });
 
   it("offers a size the encoder could not be asked about, so the Export reports what is wrong", async () => {

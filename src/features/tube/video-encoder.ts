@@ -72,7 +72,7 @@ function frameRateFor(source: Blob, read = () => readFrameRate(source)): Promise
 export const probeVideoFile: ProbeVideo = async (source, size) => {
   const bitrate = videoBitrate(size.width, size.height, await frameRateFor(source));
   if (await formatAt(size, bitrate)) return "accepted";
-  return (await encodesVideo()) ? "rejected" : "unavailable";
+  return (await encodesVideo()) ? "rejected" : "no-encoder";
 };
 
 export const exportVideoFile: ExportVideo = async ({

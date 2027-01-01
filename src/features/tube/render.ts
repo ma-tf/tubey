@@ -77,7 +77,7 @@ export function exportSize(naturalWidth: number, naturalHeight: number, scale: n
   };
 }
 
-export function isLargeImage(naturalWidth: number, naturalHeight: number): boolean {
+export function isLargeSource(naturalWidth: number, naturalHeight: number): boolean {
   return Math.max(naturalWidth, naturalHeight) > LARGE_SIDE;
 }
 

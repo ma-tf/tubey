@@ -537,7 +537,7 @@ describe("TubeWorkbench", () => {
   it("says Video cannot be saved in this browser when nothing here can encode it", () => {
     loadVideo();
     for (const { job, size } of probes())
-      reply({ type: "probed", job, size, accepted: false, unavailable: true });
+      reply({ type: "probed", job, size, accepted: false, noEncoder: true });
 
     expect(container.textContent).toContain("This browser can’t save videos.");
     expect(container.textContent).not.toContain("Maximum");
@@ -548,7 +548,7 @@ describe("TubeWorkbench", () => {
   it("forgets that Video could not be saved once another Source is loaded", () => {
     loadVideo();
     for (const { job, size } of probes())
-      reply({ type: "probed", job, size, accepted: false, unavailable: true });
+      reply({ type: "probed", job, size, accepted: false, noEncoder: true });
     clear();
     sent.length = 0;
     choose(videoFile);
@@ -1402,7 +1402,7 @@ describe("TubeScreen", () => {
     available: (boolean | undefined)[],
     resolution: Resolution = RESOLUTIONS[1],
     onSaveVideo = () => {},
-    videoUnsupported = false,
+    noVideoEncoder = false,
   ) => {
     const sizes = [
       { width: 2562, height: 1440 },
@@ -1414,7 +1414,7 @@ describe("TubeScreen", () => {
       maxExport: { width: 2562, height: 1440 },
       resolution,
       onSaveVideo,
-      videoUnsupported,
+      noVideoEncoder,
       videoChoices: RESOLUTIONS.map(({ id }, index) => ({
         id,
         size: sizes[index] ?? { width: 2, height: 2 },

@@ -33,14 +33,14 @@ function workerTransport(onReply: Listener, onCrash: () => void): Transport {
     send: (request) => worker.postMessage(request),
     attach: (canvas, untreated) => {
       const offscreen = canvas.transferControlToOffscreen();
-      const beside = untreated?.transferControlToOffscreen();
+      const untreatedOffscreen = untreated?.transferControlToOffscreen();
       worker.postMessage(
         {
           type: "attach",
           canvas: offscreen,
-          ...(beside && { untreated: beside }),
+          ...(untreatedOffscreen && { untreated: untreatedOffscreen }),
         } satisfies TubeRequest,
-        beside ? [offscreen, beside] : [offscreen],
+        untreatedOffscreen ? [offscreen, untreatedOffscreen] : [offscreen],
       );
     },
     dispose: () => worker.terminate(),
