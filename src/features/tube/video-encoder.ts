@@ -26,8 +26,15 @@ const NO_ENCODER = "This browser cannot encode H.264 or VP9 video";
 let encodes: Promise<boolean> | undefined;
 
 function encodesVideo(): Promise<boolean> {
-  encodes ??= chooseVideoFormat((codec) => canEncodeVideo(codec)).then((format) => format !== null);
-  return encodes;
+  if (encodes) return encodes;
+  const asked = chooseVideoFormat((codec) => canEncodeVideo(codec)).then(
+    (format) => format !== null,
+  );
+  encodes = asked;
+  asked.catch(() => {
+    if (encodes === asked) encodes = undefined;
+  });
+  return asked;
 }
 
 const frameRates = new WeakMap<Blob, Promise<number>>();
@@ -57,9 +64,8 @@ function frameRateFor(source: Blob, read = () => readFrameRate(source)): Promise
 
 export const probeVideoFile: ProbeVideo = async (source, size) => {
   const bitrate = videoBitrate(size.width, size.height, await frameRateFor(source));
-  if (await formatAt(size, bitrate)) return true;
-  if (!(await encodesVideo())) throw new Error(NO_ENCODER);
-  return false;
+  if (await formatAt(size, bitrate)) return "accepted";
+  return (await encodesVideo()) ? "rejected" : "unavailable";
 };
 
 export const exportVideoFile: ExportVideo = async ({

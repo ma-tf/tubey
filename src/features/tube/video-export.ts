@@ -39,7 +39,9 @@ export type VideoExportResult = VideoFormat & { sound?: ExportSound };
 
 export type ExportVideo = (job: VideoExportJob) => Promise<VideoExportResult>;
 
-export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<boolean>;
+export type EncoderAnswer = "accepted" | "rejected" | "unavailable";
+
+export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<EncoderAnswer>;
 
 export type VideoChoice = {
   id: Resolution["id"];

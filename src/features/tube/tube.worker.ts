@@ -22,8 +22,7 @@ const exportVideo: ExportVideo = async (job) => {
 };
 
 const probeVideo: ProbeVideo = async (source, size) => {
-  if (typeof VideoEncoder === "undefined")
-    throw new Error("This browser has no WebCodecs video encoder");
+  if (typeof VideoEncoder === "undefined") return "unavailable";
   const { probeVideoFile } = await import("@features/tube/video-encoder");
   return probeVideoFile(source, size);
 };

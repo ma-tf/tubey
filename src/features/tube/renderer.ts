@@ -259,13 +259,12 @@ export function createRenderer(deps: RendererDeps) {
   const probe = async (job: number, size: ExportSize) => {
     const source = videoFile;
     if (!source || videoJob !== job) return;
-    const accepted = await Promise.resolve(deps.probeVideo?.(source, evenSize(size))).catch(
-      () => undefined,
-    );
+    const asked = deps.probeVideo?.(source, evenSize(size)).catch(() => "accepted" as const);
+    const answer = (await asked) ?? "unavailable";
     if (videoFile !== source || videoJob !== job) return;
-    if (accepted === undefined)
+    if (answer === "unavailable")
       deps.post({ type: "probed", job, size, accepted: false, unavailable: true });
-    else deps.post({ type: "probed", job, size, accepted });
+    else deps.post({ type: "probed", job, size, accepted: answer === "accepted" });
   };
 
   const warm = () => {

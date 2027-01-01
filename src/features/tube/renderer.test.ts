@@ -1197,7 +1197,7 @@ describe("createRenderer probing Video Export sizes", () => {
   const probe = { type: "probe-video", job: 1, size: asked } as const;
 
   it("reports a size the encoder accepts for the Video", async () => {
-    const probeVideo = vi.fn(async () => true);
+    const probeVideo = vi.fn(async () => "accepted" as const);
     const { handle, replies } = await loadedVideo({ probeVideo });
 
     await handle(probe);
@@ -1207,7 +1207,7 @@ describe("createRenderer probing Video Export sizes", () => {
   });
 
   it("reports a size the encoder rejects", async () => {
-    const { handle, replies } = await loadedVideo({ probeVideo: async () => false });
+    const { handle, replies } = await loadedVideo({ probeVideo: async () => "rejected" });
 
     await handle(probe);
 
@@ -1215,7 +1215,7 @@ describe("createRenderer probing Video Export sizes", () => {
   });
 
   it("asks about the even size a Video Export would have", async () => {
-    const probeVideo = vi.fn(async () => true);
+    const probeVideo = vi.fn(async () => "accepted" as const);
     const { handle, replies } = await loadedVideo({ probeVideo });
 
     await handle({ ...probe, size: { width: 427, height: 239 } });
@@ -1224,24 +1224,32 @@ describe("createRenderer probing Video Export sizes", () => {
     expect(replies.at(-1)).toMatchObject({ size: { width: 427, height: 239 }, accepted: true });
   });
 
-  it("says Video cannot be encoded here when the encoder cannot be asked", async () => {
-    const failing = await loadedVideo({
-      probeVideo: async () => {
-        throw new Error("no encoder");
-      },
-    });
+  it("says Video cannot be encoded here when there is no encoder to ask", async () => {
+    const none = await loadedVideo({ probeVideo: async () => "unavailable" });
     const without = await loadedVideo();
     const unavailable = { type: "probed", job: 1, size: asked, accepted: false, unavailable: true };
 
-    await failing.handle(probe);
+    await none.handle(probe);
     await without.handle(probe);
 
-    expect(failing.replies.at(-1)).toEqual(unavailable);
+    expect(none.replies.at(-1)).toEqual(unavailable);
     expect(without.replies.at(-1)).toEqual(unavailable);
   });
 
+  it("offers a size the encoder could not be asked about, so the Export reports what is wrong", async () => {
+    const { handle, replies } = await loadedVideo({
+      probeVideo: async () => {
+        throw new Error("The encoder could not be loaded");
+      },
+    });
+
+    await handle(probe);
+
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: true });
+  });
+
   it("says nothing about a Video that is no longer the Source", async () => {
-    const probeVideo = vi.fn(async () => true);
+    const probeVideo = vi.fn(async () => "accepted" as const);
     const { handle, replies } = await loadedVideo({ probeVideo });
     await handle({ type: "load", job: 2, file: clip });
     const before = replies.length;
@@ -1257,7 +1265,7 @@ describe("createRenderer probing Video Export sizes", () => {
     const { handle, replies } = await loadedVideo({
       probeVideo: async () => {
         await gate.promise;
-        return true;
+        return "accepted";
       },
     });
     const probing = handle(probe);
@@ -1270,7 +1278,10 @@ describe("createRenderer probing Video Export sizes", () => {
 
   it("does not disturb the Frame on the Screen or an Export in progress", async () => {
     const { exportVideo } = exporter();
-    const { handle, replies } = await loadedVideo({ exportVideo, probeVideo: async () => true });
+    const { handle, replies } = await loadedVideo({
+      exportVideo,
+      probeVideo: async () => "accepted",
+    });
 
     await handle({ type: "render", job: 2, size });
     await handle(probe);
