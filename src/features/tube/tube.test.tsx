@@ -353,6 +353,27 @@ describe("TubeWorkbench", () => {
     expect(trigger()?.textContent).toBe("Original (3×)");
   });
 
+  it("starts each Video at 1× whatever was chosen for the last one", () => {
+    loadVideo();
+    pick("Original");
+    expect(trigger()?.textContent).toBe("Original (3×)");
+
+    clear();
+    sent.length = 0;
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    expect(trigger()?.textContent).toBe("Downsampled (1×)");
+  });
+
   it("asks the encoder about each size a Video Export could have, smallest first", () => {
     openVideo(854, 480);
 

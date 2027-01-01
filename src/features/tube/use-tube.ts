@@ -36,6 +36,8 @@ const MIN_SCREEN_HEIGHT = 240;
 type LoadedSource = SourceInfo & { job: number };
 type Probed = { job: number; accepted: Record<string, boolean> };
 
+const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
+
 const sizeKey = ({ width, height }: FrameSize) => `${width}x${height}`;
 
 export type TubeError = JobKind | FailureReason | "crashed";
@@ -266,10 +268,17 @@ function useScreenSync(
 function useExportOptions(source: LoadedSource | null) {
   const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
   const [stillResolution, setStillResolution] = useState<Resolution>(RESOLUTIONS[0]);
-  const [videoResolution, setVideoResolution] = useState<Resolution>(RESOLUTIONS[1]);
-  const video = source?.kind === "video";
-  const resolution = video ? videoResolution : stillResolution;
-  const setResolution = video ? setVideoResolution : setStillResolution;
+  const [videoChoice, setVideoChoice] = useState({ job: 0, resolution: VIDEO_RESOLUTION });
+  const videoJob = source?.kind === "video" ? source.job : null;
+  const videoResolution = videoChoice.job === videoJob ? videoChoice.resolution : VIDEO_RESOLUTION;
+  const resolution = videoJob === null ? stillResolution : videoResolution;
+  const setResolution = useCallback(
+    (next: Resolution) => {
+      if (videoJob === null) setStillResolution(next);
+      else setVideoChoice({ job: videoJob, resolution: next });
+    },
+    [videoJob],
+  );
   const [limits, setLimits] = useState(() => ({
     maxSide: DEFAULT_MAX_SIDE,
     maxPixels: maxPixels(),
