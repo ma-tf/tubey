@@ -32,6 +32,6 @@
     "allowUnusedLabels": false,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "vite.config.ts", "commitlint.config.mts"],
+  "include": ["src", "scripts/golden", "vite.config.ts", "commitlint.config.mts"],
   "exclude": ["dist"]
 }

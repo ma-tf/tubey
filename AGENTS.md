@@ -12,6 +12,7 @@ for styles.
 - **`vp preview`** — Serve the production build
 - **`vp check`** — Format, lint and type check; `vp check --fix` applies fixes
 - **`vp test`** — Run the Vitest suite
+- **`vp run golden:verify`** — Check renders are byte-exact against the goldens
 
 `vp <name>` runs a Vite+ built-in; `vp run <name>` runs a `package.json` script.
 Vite+ docs live in `node_modules/vite-plus/docs`.

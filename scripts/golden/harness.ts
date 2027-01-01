@@ -1,0 +1,233 @@
+import type { Case, Step } from "#golden/cases.ts";
+import type { Client, Pixels } from "#golden/pipeline.ts";
+import type { Counters, PathName } from "#golden/probe.ts";
+
+import { runBench, SCENARIO_NAMES } from "#golden/bench.ts";
+import { CASES } from "#golden/cases.ts";
+import {
+  copyPixels,
+  createClient,
+  decodeSource,
+  encodeSurface,
+  loadGrain,
+  pageGl,
+  readPixels,
+  renderDirect,
+  triadsDirect,
+} from "#golden/pipeline.ts";
+import {
+  countersSince,
+  installProbe,
+  observedPath,
+  readCounters,
+  setFaults,
+} from "#golden/probe.ts";
+import { sourceBlob } from "#golden/sources.ts";
+
+type Capture = {
+  id: string;
+  kind: "rgba" | "png" | "bytes";
+  width: number;
+  height: number;
+  path?: string;
+};
+
+type Keep = (capture: Capture, body: ArrayBuffer | Blob) => Promise<void>;
+
+type Kind = Case["kind"];
+
+type Runner<Name extends Kind> = (
+  entry: Extract<Case, { kind: Name }>,
+  keep: Keep,
+) => Promise<void>;
+
+const bench = new URLSearchParams(location.search).has("bench");
+
+function environment() {
+  const canvas = new OffscreenCanvas(1, 1);
+  const gl = canvas.getContext("webgl2");
+  const info = gl?.getExtension("WEBGL_debug_renderer_info");
+  const details = {
+    userAgent: navigator.userAgent,
+    webgl2: gl !== null,
+    renderer: gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "none",
+    maxTextureSize: gl ? Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) : 0,
+    devicePixelRatio,
+    canvasFilter: "filter" in OffscreenCanvasRenderingContext2D.prototype,
+  };
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return details;
+}
+
+async function upload(capture: Capture, body: ArrayBuffer | Blob) {
+  const query = new URLSearchParams({
+    id: capture.id,
+    kind: capture.kind,
+    width: String(capture.width),
+    height: String(capture.height),
+  });
+  const response = await fetch(`/__golden/upload?${query.toString()}`, { method: "POST", body });
+  if (!response.ok) throw new Error(`Upload of ${capture.id} failed: ${await response.text()}`);
+}
+
+function keepPixels(keep: Keep, id: string, pixels: Pixels, path?: string) {
+  const { width, height } = pixels;
+  const body = pixels.data.buffer as ArrayBuffer;
+  return keep({ id, kind: "rgba", width, height, ...(path ? { path } : {}) }, body);
+}
+
+function expectPath(id: string, expected: PathName, used: Counters) {
+  const observed = observedPath(used);
+  if (observed !== expected)
+    throw new Error(
+      `${id} was meant to take the ${expected} path but took ${observed}: ${JSON.stringify(used)}`,
+    );
+}
+
+async function expectFailure(id: string, expected: string, work: Promise<unknown>) {
+  const outcome = await work.then(
+    () => "it rendered",
+    (error: unknown) => String(error),
+  );
+  if (!outcome.includes(expected))
+    throw new Error(`${id} was meant to fail with "${expected}" but ${outcome}`);
+}
+
+async function decoded(name: Parameters<typeof sourceBlob>[0]): Promise<ImageBitmap> {
+  return decodeSource(await sourceBlob(name));
+}
+
+const runSource: Runner<"source"> = async (entry, keep) => {
+  const bitmap = await decoded(entry.source);
+  await keepPixels(keep, entry.id, copyPixels(bitmap));
+  bitmap.close();
+};
+
+const runDirect: Runner<"direct"> = async (entry, keep) => {
+  const source = await decoded(entry.source);
+  const grain = entry.grain ? await loadGrain() : undefined;
+  const readback = entry.mode === "export";
+  const gl = entry.gl ? pageGl() : null;
+  setFaults(entry.faults ?? {});
+  const before = readCounters();
+  const rendering = renderDirect({ source, grain, size: entry.size, readback, gl });
+  if (entry.fails !== undefined) return expectFailure(entry.id, entry.fails, rendering);
+  const target = await rendering;
+  expectPath(entry.id, entry.path, countersSince(before, readCounters()));
+  await keepPixels(keep, entry.id, readPixels(target, readback), entry.path);
+  source.close();
+};
+
+const runTriads: Runner<"triads"> = async (entry, keep) => {
+  const source = await decoded(entry.source);
+  const grain = entry.grain ? await loadGrain() : undefined;
+  const before = readCounters();
+  const pixels = await triadsDirect({ ...entry, source, grain });
+  expectPath(entry.id, entry.path, countersSince(before, readCounters()));
+  await keepPixels(keep, entry.id, pixels, entry.path);
+  source.close();
+};
+
+const runEncode: Runner<"encode"> = async (entry, keep) => {
+  const source = await decoded(entry.source);
+  const options = { source, grain: await loadGrain(), size: entry.size, readback: true };
+  const target = await renderDirect({ ...options, gl: pageGl() });
+  const blob = await encodeSurface(target, entry.format);
+  if (!blob) throw new Error(`${entry.format} could not be encoded`);
+  await keep({ id: entry.id, kind: "bytes", width: target.width, height: target.height }, blob);
+  source.close();
+};
+
+async function load(client: Client, job: number, step: Extract<Step, { do: "load" }>) {
+  client.send({ type: "load", job, file: await sourceBlob(step.source) });
+  const reply = await client.reply(job);
+  if (reply.type !== "loaded") throw new Error(`Loading ${step.source}: ${JSON.stringify(reply)}`);
+}
+
+async function draw(
+  client: Client,
+  job: number,
+  id: string,
+  step: Exclude<Step, { do: "load" | "warm" }>,
+  keep: Keep,
+) {
+  const before = await client.counters();
+  if (step.do === "render") client.send({ type: "render", job, size: step.size });
+  else client.send({ type: "export", job, size: step.size, format: "image/png" });
+  const reply = await client.reply(job);
+  const after = await client.counters();
+  if (step.path) {
+    if (!before || !after) throw new Error(`${id} expects a path but the client has no probe`);
+    expectPath(id, step.path, countersSince(before, after));
+  }
+  const path = step.path ? { path: step.path } : {};
+  if (reply.type === "rendered") return keepPixels(keep, id, await client.screen(), step.path);
+  if (reply.type !== "exported") throw new Error(`${id}: ${JSON.stringify(reply)}`);
+  return keep({ id, kind: "png", ...step.size, ...path }, reply.blob);
+}
+
+const runProtocol: Runner<"protocol"> = async (entry, keep) => {
+  const client = createClient(entry.client);
+  try {
+    if (entry.faults) await client.faults(entry.faults);
+    client.attach();
+    let job = 0;
+    for (const step of entry.steps) {
+      job += 1;
+      if (step.do === "warm") client.send({ type: "warm" });
+      else if (step.do === "load") await load(client, job, step);
+      else await draw(client, job, `${entry.captures ?? entry.id}/${step.name}`, step, keep);
+    }
+  } finally {
+    client.dispose();
+  }
+};
+
+const RUNNERS: { [Name in Kind]: Runner<Name> } = {
+  source: runSource,
+  direct: runDirect,
+  triads: runTriads,
+  encode: runEncode,
+  protocol: runProtocol,
+};
+
+async function run(id: string) {
+  const entry = CASES.find((candidate) => candidate.id === id);
+  if (!entry) throw new Error(`Unknown case ${id}`);
+  const captures: Capture[] = [];
+  const started = performance.now();
+  const runner = RUNNERS[entry.kind] as Runner<Kind>;
+  try {
+    await runner(entry, async (capture, body) => {
+      await upload(capture, body);
+      captures.push(capture);
+    });
+  } finally {
+    setFaults({});
+  }
+  return { captures, ms: performance.now() - started };
+}
+
+function twins(entry: Case): [string, string][] {
+  if (entry.kind !== "protocol") return [];
+  return entry.steps.flatMap((step): [string, string][] =>
+    step.do !== "load" && step.do !== "warm" && step.sameAs
+      ? [[`${entry.captures ?? entry.id}/${step.name}`, step.sameAs]]
+      : [],
+  );
+}
+
+function list() {
+  return CASES.map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    slow: entry.slow === true,
+    twins: twins(entry),
+  }));
+}
+
+if (!bench) installProbe();
+
+Object.assign(globalThis, {
+  golden: { environment, list, run, bench: runBench, scenarios: SCENARIO_NAMES },
+});

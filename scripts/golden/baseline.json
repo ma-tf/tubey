@@ -1,0 +1,1123 @@
+{
+  "swiftshader": {
+    "commit": "a3f6282",
+    "chromium": "Chrome/159.0.8154.112",
+    "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "flags": [
+      "--headless=new",
+      "--remote-debugging-port=0",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+      "--force-color-profile=srgb",
+      "--force-device-scale-factor=1",
+      "--window-size=1280,900",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader"
+    ],
+    "scenarios": {
+      "screen-small": {
+        "source": "small",
+        "size": {
+          "width": 640,
+          "height": 480,
+          "unit": 1
+        },
+        "mode": "screen",
+        "path": "gl",
+        "cold": {
+          "decode": 2.1,
+          "grain": 549.5,
+          "glInit": 14.5,
+          "samples": 9.6,
+          "gl": 361.2,
+          "composite": 368.8,
+          "render": 739.7,
+          "total": 1305.8
+        },
+        "fresh": {
+          "median": {
+            "samples": 4.8,
+            "gl": 254.7,
+            "composite": 67,
+            "render": 326.7,
+            "total": 326.7
+          },
+          "min": {
+            "samples": 4.8,
+            "gl": 253.7,
+            "composite": 66.1,
+            "render": 324.7,
+            "total": 324.7
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.4,
+            "gl": 254.4,
+            "composite": 67.6,
+            "render": 320.9,
+            "total": 320.9
+          },
+          "min": {
+            "samples": 0.4,
+            "gl": 250.5,
+            "composite": 66,
+            "render": 318.9,
+            "total": 318.9
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 1.4,
+            "glTriads": 115.9,
+            "glBlurAcross": 66.8,
+            "glBlurDown": 66.2,
+            "glComposite": 6.7,
+            "samples": 4.9,
+            "gl": 260.1,
+            "composite": 66.5,
+            "render": 330.9,
+            "total": 330.9
+          },
+          "min": {
+            "glUpload": 1.3,
+            "glTriads": 113.9,
+            "glBlurAcross": 65.6,
+            "glBlurDown": 65.7,
+            "glComposite": 6.5,
+            "samples": 4.7,
+            "gl": 254,
+            "composite": 65.9,
+            "render": 326,
+            "total": 326
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 58.4,
+          "draw": 994.4,
+          "total": 1052.8
+        },
+        "worker": {
+          "median": {
+            "load": 2.7,
+            "draw": 330.3,
+            "total": 333
+          },
+          "min": {
+            "load": 2.5,
+            "draw": 328.8,
+            "total": 331.3
+          },
+          "runs": 3
+        }
+      },
+      "screen-photo": {
+        "source": "cat",
+        "size": {
+          "width": 1800,
+          "height": 1200,
+          "unit": 2
+        },
+        "mode": "screen",
+        "path": "gl",
+        "cold": {
+          "decode": 35.1,
+          "grain": 579.5,
+          "glInit": 15.5,
+          "samples": 55.1,
+          "gl": 2679,
+          "composite": 824.3,
+          "render": 3558.5,
+          "total": 4188.6
+        },
+        "fresh": {
+          "median": {
+            "samples": 44.9,
+            "gl": 2535.5,
+            "composite": 462.3,
+            "render": 3049.9,
+            "total": 3049.9
+          },
+          "min": {
+            "samples": 44.4,
+            "gl": 2532.6,
+            "composite": 461,
+            "render": 3038.8,
+            "total": 3038.8
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.5,
+            "gl": 2538.8,
+            "composite": 463.2,
+            "render": 3014.4,
+            "total": 3014.4
+          },
+          "min": {
+            "samples": 0.4,
+            "gl": 2524.4,
+            "composite": 460.7,
+            "render": 2990.7,
+            "total": 2990.7
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 14.5,
+            "glTriads": 1143.7,
+            "glBlurAcross": 662,
+            "glBlurDown": 664.3,
+            "glComposite": 60.6,
+            "samples": 44.7,
+            "gl": 2549,
+            "composite": 484.8,
+            "render": 3078.4,
+            "total": 3078.4
+          },
+          "min": {
+            "glUpload": 14.5,
+            "glTriads": 1141.3,
+            "glBlurAcross": 661.8,
+            "glBlurDown": 663.6,
+            "glComposite": 60.3,
+            "samples": 44.6,
+            "gl": 2544.9,
+            "composite": 483.2,
+            "render": 3077,
+            "total": 3077
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 69.4,
+          "draw": 3716.4,
+          "total": 3785.8
+        },
+        "worker": {
+          "median": {
+            "load": 27.1,
+            "draw": 3058.6,
+            "total": 3086.6
+          },
+          "min": {
+            "load": 25.3,
+            "draw": 3053.4,
+            "total": 3080.5
+          },
+          "runs": 3
+        }
+      },
+      "export-3x": {
+        "source": "cat",
+        "size": {
+          "width": 3240,
+          "height": 2160,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "gl",
+        "cold": {
+          "decode": 35.7,
+          "grain": 553.4,
+          "glInit": 14.4,
+          "samples": 54.1,
+          "gl": 6813,
+          "composite": 301.9,
+          "render": 7169.1,
+          "encodePng": 452,
+          "total": 8224.6
+        },
+        "fresh": {
+          "median": {
+            "samples": 44.9,
+            "gl": 6631.6,
+            "composite": 253.5,
+            "render": 6928.3,
+            "encodePng": 455.6,
+            "total": 7383.9
+          },
+          "min": {
+            "samples": 44.5,
+            "gl": 6614.1,
+            "composite": 251.7,
+            "render": 6911.7,
+            "encodePng": 455.5,
+            "total": 7376.4
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "gl": 6603,
+            "composite": 252.1,
+            "render": 6855.2,
+            "encodePng": 458.5,
+            "total": 7319.1
+          },
+          "min": {
+            "samples": 0.1,
+            "gl": 6586.9,
+            "composite": 249.9,
+            "render": 6836.9,
+            "encodePng": 456.8,
+            "total": 7298.1
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 14.7,
+            "glTriads": 2275.3,
+            "glBlurAcross": 2088.6,
+            "glBlurDown": 2138.9,
+            "glComposite": 127.1,
+            "samples": 45,
+            "gl": 6645.2,
+            "composite": 253.5,
+            "render": 6943.7,
+            "encodePng": 457.5,
+            "total": 7401.2
+          },
+          "min": {
+            "glUpload": 14.5,
+            "glTriads": 2270.8,
+            "glBlurAcross": 2079.3,
+            "glBlurDown": 2093.6,
+            "glComposite": 127.1,
+            "samples": 44.9,
+            "gl": 6590.6,
+            "composite": 251.3,
+            "render": 6887.1,
+            "encodePng": 455.5,
+            "total": 7342.6
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 84.9,
+          "draw": 8400,
+          "total": 8484.9
+        },
+        "worker": {
+          "median": {
+            "load": 25.7,
+            "draw": 7614.8,
+            "total": 7640.5
+          },
+          "min": {
+            "load": 25.6,
+            "draw": 7474.7,
+            "total": 7500.3
+          },
+          "runs": 3
+        }
+      },
+      "export-17mp": {
+        "source": "big",
+        "size": {
+          "width": 5700,
+          "height": 2970,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "cpu",
+        "cold": {
+          "decode": 24,
+          "grain": 547.9,
+          "glInit": 15.9,
+          "samples": 116,
+          "cpuTriads": 8311.7,
+          "cpuGlow": 598.3,
+          "composite": 430.7,
+          "render": 9456.7,
+          "encodePng": 1128.2,
+          "total": 11172.7
+        },
+        "fresh": {
+          "median": {
+            "samples": 113.5,
+            "cpuTriads": 8207.3,
+            "cpuGlow": 598.5,
+            "composite": 414.8,
+            "render": 9345.8,
+            "encodePng": 1138.6,
+            "total": 10480.7
+          },
+          "min": {
+            "samples": 112.7,
+            "cpuTriads": 8152.8,
+            "cpuGlow": 596.3,
+            "composite": 414.3,
+            "render": 9276.9,
+            "encodePng": 1134.9,
+            "total": 10415.5
+          },
+          "runs": 3
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.4,
+            "cpuTriads": 8143,
+            "cpuGlow": 600.9,
+            "composite": 414.8,
+            "render": 9159.1,
+            "encodePng": 1181.6,
+            "total": 10340.7
+          },
+          "min": {
+            "samples": 0.4,
+            "cpuTriads": 8143,
+            "cpuGlow": 600.9,
+            "composite": 414.8,
+            "render": 9159.1,
+            "encodePng": 1181.6,
+            "total": 10340.7
+          },
+          "runs": 1
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {
+          "load": 102.2,
+          "draw": 11089.8,
+          "total": 11192
+        },
+        "worker": {
+          "median": {
+            "load": 23.3,
+            "draw": 13931.7,
+            "total": 13955
+          },
+          "min": {
+            "load": 23.3,
+            "draw": 13931.7,
+            "total": 13955
+          },
+          "runs": 1
+        }
+      },
+      "screen-photo-cpu": {
+        "source": "cat",
+        "size": {
+          "width": 1800,
+          "height": 1200,
+          "unit": 2
+        },
+        "mode": "screen",
+        "path": "cpu",
+        "cold": {
+          "decode": 31.8,
+          "grain": 552.2,
+          "glInit": 0,
+          "samples": 46.8,
+          "cpuTriads": 1688.9,
+          "cpuGlow": 0.8,
+          "composite": 16466.6,
+          "render": 18203.1,
+          "total": 18787.1
+        },
+        "fresh": {
+          "median": {
+            "samples": 45.3,
+            "cpuTriads": 1818.7,
+            "cpuGlow": 0.3,
+            "composite": 15979.4,
+            "render": 17865,
+            "total": 17865
+          },
+          "min": {
+            "samples": 45.1,
+            "cpuTriads": 1736.7,
+            "cpuGlow": 0.3,
+            "composite": 15937.5,
+            "render": 17761.9,
+            "total": 17761.9
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 1.2,
+            "cpuTriads": 1799.6,
+            "cpuGlow": 0.4,
+            "composite": 15998.2,
+            "render": 17798.5,
+            "total": 17798.5
+          },
+          "min": {
+            "samples": 0.3,
+            "cpuTriads": 1741.6,
+            "cpuGlow": 0.3,
+            "composite": 15913.8,
+            "render": 17764.2,
+            "total": 17764.2
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {},
+        "worker": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        }
+      },
+      "export-3x-cpu": {
+        "source": "cat",
+        "size": {
+          "width": 3240,
+          "height": 2160,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "cpu",
+        "cold": {
+          "decode": 31.9,
+          "grain": 561.8,
+          "glInit": 0,
+          "samples": 46,
+          "cpuTriads": 3776.4,
+          "cpuGlow": 233.4,
+          "composite": 186.8,
+          "render": 4242.6,
+          "encodePng": 574.1,
+          "total": 5410.4
+        },
+        "fresh": {
+          "median": {
+            "samples": 45,
+            "cpuTriads": 3744.3,
+            "cpuGlow": 240,
+            "composite": 184.7,
+            "render": 4213.3,
+            "encodePng": 477.6,
+            "total": 4708.3
+          },
+          "min": {
+            "samples": 44.6,
+            "cpuTriads": 3733.5,
+            "cpuGlow": 240,
+            "composite": 184,
+            "render": 4209.9,
+            "encodePng": 477.5,
+            "total": 4690.9
+          },
+          "runs": 3
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "cpuTriads": 3724.5,
+            "cpuGlow": 229.5,
+            "composite": 184.8,
+            "render": 4139,
+            "encodePng": 509.8,
+            "total": 4648.8
+          },
+          "min": {
+            "samples": 0.2,
+            "cpuTriads": 3724.5,
+            "cpuGlow": 229.5,
+            "composite": 184.8,
+            "render": 4139,
+            "encodePng": 509.8,
+            "total": 4648.8
+          },
+          "runs": 1
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {},
+        "worker": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        }
+      }
+    }
+  },
+  "gpu": {
+    "commit": "a3f6282",
+    "chromium": "Chrome/159.0.8154.112",
+    "renderer": "ANGLE (Intel, Mesa Intel(R) HD Graphics 5500 (BDW GT2), OpenGL ES 3.2)",
+    "flags": [
+      "--headless=new",
+      "--remote-debugging-port=0",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-component-update",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+      "--force-color-profile=srgb",
+      "--force-device-scale-factor=1",
+      "--window-size=1280,900",
+      "--ignore-gpu-blocklist",
+      "--enable-gpu",
+      "--use-angle=gl"
+    ],
+    "scenarios": {
+      "screen-small": {
+        "source": "small",
+        "size": {
+          "width": 640,
+          "height": 480,
+          "unit": 1
+        },
+        "mode": "screen",
+        "path": "gl",
+        "cold": {
+          "decode": 2.2,
+          "grain": 577.2,
+          "glInit": 124.2,
+          "samples": 6.3,
+          "gl": 21.7,
+          "composite": 65.1,
+          "render": 93.2,
+          "total": 796.8
+        },
+        "fresh": {
+          "median": {
+            "samples": 5.9,
+            "gl": 13.9,
+            "composite": 3.6,
+            "render": 24.3,
+            "total": 24.3
+          },
+          "min": {
+            "samples": 5,
+            "gl": 13.1,
+            "composite": 3.5,
+            "render": 21.7,
+            "total": 21.7
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "gl": 12.1,
+            "composite": 5.8,
+            "render": 16.6,
+            "total": 16.6
+          },
+          "min": {
+            "samples": 0.1,
+            "gl": 8.6,
+            "composite": 3.5,
+            "render": 14.9,
+            "total": 14.9
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 2.2,
+            "glTriads": 8.7,
+            "glBlurAcross": 2.5,
+            "glBlurDown": 2.7,
+            "glComposite": 1.6,
+            "samples": 8.1,
+            "gl": 21.4,
+            "composite": 5.5,
+            "render": 35.2,
+            "total": 35.2
+          },
+          "min": {
+            "glUpload": 1.9,
+            "glTriads": 8.1,
+            "glBlurAcross": 2.3,
+            "glBlurDown": 2.3,
+            "glComposite": 1.6,
+            "samples": 6.8,
+            "gl": 18,
+            "composite": 5,
+            "render": 29.8,
+            "total": 29.8
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 39.8,
+          "draw": 581.9,
+          "total": 621.7
+        },
+        "worker": {
+          "median": {
+            "load": 3,
+            "draw": 20.2,
+            "total": 22.6
+          },
+          "min": {
+            "load": 2,
+            "draw": 17.4,
+            "total": 20.7
+          },
+          "runs": 3
+        }
+      },
+      "screen-photo": {
+        "source": "cat",
+        "size": {
+          "width": 1800,
+          "height": 1200,
+          "unit": 2
+        },
+        "mode": "screen",
+        "path": "gl",
+        "cold": {
+          "decode": 35.2,
+          "grain": 573.5,
+          "glInit": 152.4,
+          "samples": 72.5,
+          "gl": 100,
+          "composite": 145.3,
+          "render": 317.9,
+          "total": 1079
+        },
+        "fresh": {
+          "median": {
+            "samples": 49.8,
+            "gl": 73.6,
+            "composite": 14.6,
+            "render": 140.3,
+            "total": 140.3
+          },
+          "min": {
+            "samples": 45.4,
+            "gl": 72.4,
+            "composite": 14.3,
+            "render": 132.6,
+            "total": 132.6
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.4,
+            "gl": 58.5,
+            "composite": 21.6,
+            "render": 81.8,
+            "total": 81.8
+          },
+          "min": {
+            "samples": 0.3,
+            "gl": 56.4,
+            "composite": 15.6,
+            "render": 75.4,
+            "total": 75.4
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 11.9,
+            "glTriads": 34,
+            "glBlurAcross": 11,
+            "glBlurDown": 10.7,
+            "glComposite": 4.1,
+            "samples": 57.2,
+            "gl": 72.6,
+            "composite": 11.7,
+            "render": 141.2,
+            "total": 141.2
+          },
+          "min": {
+            "glUpload": 11.6,
+            "glTriads": 33.7,
+            "glBlurAcross": 10.9,
+            "glBlurDown": 10.7,
+            "glComposite": 4.1,
+            "samples": 46.8,
+            "gl": 72,
+            "composite": 11.4,
+            "render": 136.5,
+            "total": 136.5
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 79.3,
+          "draw": 685.7,
+          "total": 765
+        },
+        "worker": {
+          "median": {
+            "load": 30.1,
+            "draw": 137,
+            "total": 167.1
+          },
+          "min": {
+            "load": 29.1,
+            "draw": 134.1,
+            "total": 163.2
+          },
+          "runs": 3
+        }
+      },
+      "export-3x": {
+        "source": "cat",
+        "size": {
+          "width": 3240,
+          "height": 2160,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "gl",
+        "cold": {
+          "decode": 30.1,
+          "grain": 564.4,
+          "glInit": 121.6,
+          "samples": 54.8,
+          "gl": 196.3,
+          "composite": 256.3,
+          "render": 507.5,
+          "encodePng": 464.5,
+          "total": 1688.1
+        },
+        "fresh": {
+          "median": {
+            "samples": 44.7,
+            "gl": 156.4,
+            "composite": 209.3,
+            "render": 410.3,
+            "encodePng": 459.5,
+            "total": 872.4
+          },
+          "min": {
+            "samples": 44.6,
+            "gl": 156.2,
+            "composite": 198.8,
+            "render": 400.1,
+            "encodePng": 453.3,
+            "total": 853.4
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "gl": 144.8,
+            "composite": 213,
+            "render": 359,
+            "encodePng": 462.1,
+            "total": 820.1
+          },
+          "min": {
+            "samples": 0.1,
+            "gl": 142.2,
+            "composite": 195.5,
+            "render": 357,
+            "encodePng": 457.2,
+            "total": 816.5
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {
+            "glUpload": 13.4,
+            "glTriads": 66.6,
+            "glBlurAcross": 33.7,
+            "glBlurDown": 33.4,
+            "glComposite": 8.8,
+            "samples": 44.5,
+            "gl": 156.9,
+            "composite": 226.5,
+            "render": 432.9,
+            "encodePng": 470.7,
+            "total": 903.6
+          },
+          "min": {
+            "glUpload": 13.3,
+            "glTriads": 66.4,
+            "glBlurAcross": 33.2,
+            "glBlurDown": 33.3,
+            "glComposite": 8.6,
+            "samples": 44.5,
+            "gl": 156.7,
+            "composite": 222.9,
+            "render": 424.1,
+            "encodePng": 469.1,
+            "total": 893.2
+          },
+          "runs": 3
+        },
+        "workerCold": {
+          "load": 76.2,
+          "draw": 1544.2,
+          "total": 1620.4
+        },
+        "worker": {
+          "median": {
+            "load": 25.2,
+            "draw": 917.9,
+            "total": 945.2
+          },
+          "min": {
+            "load": 25.2,
+            "draw": 913,
+            "total": 938.2
+          },
+          "runs": 3
+        }
+      },
+      "export-17mp": {
+        "source": "big",
+        "size": {
+          "width": 5700,
+          "height": 2970,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "cpu",
+        "cold": {
+          "decode": 24.4,
+          "grain": 571.1,
+          "glInit": 116.3,
+          "samples": 117.2,
+          "cpuTriads": 8776.9,
+          "cpuGlow": 600.4,
+          "composite": 431.2,
+          "render": 9925.7,
+          "encodePng": 1138.5,
+          "total": 11776
+        },
+        "fresh": {
+          "median": {
+            "samples": 120.4,
+            "cpuTriads": 8409.8,
+            "cpuGlow": 688.8,
+            "composite": 424.8,
+            "render": 9643.8,
+            "encodePng": 1189.3,
+            "total": 10833.1
+          },
+          "min": {
+            "samples": 118.1,
+            "cpuTriads": 8282.1,
+            "cpuGlow": 609.9,
+            "composite": 413.1,
+            "render": 9426.5,
+            "encodePng": 1155,
+            "total": 10581.5
+          },
+          "runs": 3
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "cpuTriads": 8996.5,
+            "cpuGlow": 611,
+            "composite": 417,
+            "render": 10024.7,
+            "encodePng": 1197.3,
+            "total": 11222
+          },
+          "min": {
+            "samples": 0.2,
+            "cpuTriads": 8996.5,
+            "cpuGlow": 611,
+            "composite": 417,
+            "render": 10024.7,
+            "encodePng": 1197.3,
+            "total": 11222
+          },
+          "runs": 1
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {
+          "load": 99.5,
+          "draw": 11301.8,
+          "total": 11401.3
+        },
+        "worker": {
+          "median": {
+            "load": 25.8,
+            "draw": 10697.6,
+            "total": 10723.4
+          },
+          "min": {
+            "load": 25.8,
+            "draw": 10697.6,
+            "total": 10723.4
+          },
+          "runs": 1
+        }
+      },
+      "screen-photo-cpu": {
+        "source": "cat",
+        "size": {
+          "width": 1800,
+          "height": 1200,
+          "unit": 2
+        },
+        "mode": "screen",
+        "path": "cpu",
+        "cold": {
+          "decode": 46.2,
+          "grain": 685.9,
+          "glInit": 0.1,
+          "samples": 46.6,
+          "cpuTriads": 2345.4,
+          "cpuGlow": 1.1,
+          "composite": 285,
+          "render": 2678.1,
+          "total": 3410.3
+        },
+        "fresh": {
+          "median": {
+            "samples": 45.2,
+            "cpuTriads": 2413,
+            "cpuGlow": 0.3,
+            "composite": 154.4,
+            "render": 2638.5,
+            "total": 2638.5
+          },
+          "min": {
+            "samples": 44.9,
+            "cpuTriads": 2140.4,
+            "cpuGlow": 0.2,
+            "composite": 59.1,
+            "render": 2417.7,
+            "total": 2417.7
+          },
+          "runs": 5
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.4,
+            "cpuTriads": 2137.5,
+            "cpuGlow": 0.3,
+            "composite": 194.4,
+            "render": 2377.5,
+            "total": 2377.5
+          },
+          "min": {
+            "samples": 0.2,
+            "cpuTriads": 2097,
+            "cpuGlow": 0.3,
+            "composite": 36.3,
+            "render": 2222.4,
+            "total": 2222.4
+          },
+          "runs": 5
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {},
+        "worker": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        }
+      },
+      "export-3x-cpu": {
+        "source": "cat",
+        "size": {
+          "width": 3240,
+          "height": 2160,
+          "unit": 3.6
+        },
+        "mode": "export",
+        "path": "cpu",
+        "cold": {
+          "decode": 28.8,
+          "grain": 603.6,
+          "glInit": 0,
+          "samples": 49.6,
+          "cpuTriads": 3739.9,
+          "cpuGlow": 231.7,
+          "composite": 173.4,
+          "render": 4194.6,
+          "encodePng": 579.4,
+          "total": 5406.4
+        },
+        "fresh": {
+          "median": {
+            "samples": 46.4,
+            "cpuTriads": 3936.4,
+            "cpuGlow": 244.2,
+            "composite": 172.6,
+            "render": 4397.1,
+            "encodePng": 514.9,
+            "total": 4894.8
+          },
+          "min": {
+            "samples": 45.4,
+            "cpuTriads": 3741.2,
+            "cpuGlow": 232.6,
+            "composite": 171.1,
+            "render": 4192.8,
+            "encodePng": 497.7,
+            "total": 4707.7
+          },
+          "runs": 3
+        },
+        "repeat": {
+          "median": {
+            "samples": 0.2,
+            "cpuTriads": 3750.7,
+            "cpuGlow": 232.1,
+            "composite": 172,
+            "render": 4155,
+            "encodePng": 509.4,
+            "total": 4664.4
+          },
+          "min": {
+            "samples": 0.2,
+            "cpuTriads": 3750.7,
+            "cpuGlow": 232.1,
+            "composite": 172,
+            "render": 4155,
+            "encodePng": 509.4,
+            "total": 4664.4
+          },
+          "runs": 1
+        },
+        "passes": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        },
+        "workerCold": {},
+        "worker": {
+          "median": {},
+          "min": {},
+          "runs": 0
+        }
+      }
+    }
+  }
+}
