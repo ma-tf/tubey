@@ -4,35 +4,40 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "imports": {
+    "#golden/*": "./scripts/golden/*"
+  },
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
-    "preview": "vp preview"
+    "preview": "vp preview",
+    "golden:record": "node scripts/golden/cli.ts record",
+    "golden:verify": "node scripts/golden/cli.ts verify",
+    "golden:bench": "node scripts/golden/cli.ts bench"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
-    "@fontsource-variable/inter": "^5.2.8",
+    "@base-ui/react": "^1.10.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "@jsquash/avif": "2.1.1",
     "@jsquash/jxl": "1.3.0",
     "@phosphor-icons/react": "^2.1.10",
-    "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
-    "@commitlint/config-conventional": "^21.2.4",
-    "@commitlint/types": "^21.2.3",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
     "@shadcn/lint": "^0.2.5",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^26.6.7",
-    "@types/react": "^19.3.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "happy-dom": "^21.0.4",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
+    "typescript": "^7.1.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
