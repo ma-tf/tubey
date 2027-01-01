@@ -13,3 +13,4 @@ dist
 scripts/golden/.references/
 scripts/golden/.failures/
 scripts/golden/.bench/
+.claude/worktrees/

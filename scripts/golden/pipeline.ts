@@ -110,7 +110,7 @@ export function copyPixels(surface: Surface | ImageBitmap): Pixels {
 export async function renderDirect(options: RenderOptions): Promise<Surface> {
   const target = options.target ?? offscreenSurface(1, 1);
   const done = await renderTube(target, {
-    source: options.source,
+    picture: options.source,
     grain: options.grain,
     ...options.size,
     createSurface: options.createSurface ?? offscreenSurface,

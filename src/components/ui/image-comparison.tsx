@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, Ref } from "react";
 
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 
@@ -67,6 +67,15 @@ const ImageComparisonImage = ({ alt, src }: { alt: string; src: string }) => (
   />
 );
 
+const ImageComparisonCanvas = ({ label, ref }: { label: string; ref: Ref<HTMLCanvasElement> }) => (
+  <canvas
+    ref={ref}
+    role="img"
+    aria-label={label}
+    className="absolute inset-0 h-full w-full [clip-path:inset(0_calc(100%_-_var(--position))_0_0)]"
+  />
+);
+
 const ImageComparisonSlider = ({ label }: { label: string }) => {
   const { sliderPosition, setSliderPosition } = useContext(ImageComparisonContext)!;
 
@@ -93,4 +102,4 @@ const ImageComparisonSlider = ({ label }: { label: string }) => {
   );
 };
 
-export { ImageComparison, ImageComparisonImage, ImageComparisonSlider };
+export { ImageComparison, ImageComparisonCanvas, ImageComparisonImage, ImageComparisonSlider };

@@ -3,7 +3,7 @@ import {
   displaySize,
   exportSize,
   flatWidth,
-  isLargeImage,
+  isLargeSource,
   RESOLUTIONS,
 } from "@features/tube/render";
 import { describe, expect, it } from "vite-plus/test";
@@ -33,11 +33,11 @@ describe("cpuExport", () => {
   });
 });
 
-describe("isLargeImage", () => {
+describe("isLargeSource", () => {
   it("flags images over 2000px on either side", () => {
-    expect(isLargeImage(2000, 2000)).toBe(false);
-    expect(isLargeImage(2001, 100)).toBe(true);
-    expect(isLargeImage(100, 2001)).toBe(true);
+    expect(isLargeSource(2000, 2000)).toBe(false);
+    expect(isLargeSource(2001, 100)).toBe(true);
+    expect(isLargeSource(100, 2001)).toBe(true);
   });
 });
 

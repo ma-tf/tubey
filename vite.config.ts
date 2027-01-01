@@ -19,6 +19,9 @@ export default defineConfig({
   worker: {
     format: "es",
   },
+  test: {
+    exclude: ["**/node_modules/**", "**/.git/**", ".claude/**"],
+  },
   optimizeDeps: {
     exclude: ["@jsquash/avif", "@jsquash/jxl"],
   },
