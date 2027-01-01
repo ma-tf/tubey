@@ -1,3 +1,4 @@
+import type { ExportSize } from "@features/tube/limits";
 import type { Surface } from "@features/tube/surface";
 
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
@@ -9,9 +10,7 @@ export const VIDEO_FORMATS = [
 
 export type VideoFormat = (typeof VIDEO_FORMATS)[number];
 
-export type VideoCodecName = VideoFormat["codec"];
-
-export type FrameSize = { width: number; height: number };
+type VideoCodecName = VideoFormat["codec"];
 
 export type ExportFile = {
   name: string;
@@ -27,7 +26,7 @@ export type ExportFiles = {
 
 export type VideoExport = {
   source: Blob;
-  size: FrameSize;
+  size: ExportSize;
   treat: (frame: ImageBitmap) => Promise<Surface>;
   file: ExportFile;
   signal: AbortSignal;
@@ -40,9 +39,13 @@ export type ExportedVideo = VideoFormat & { sound?: ExportSound };
 
 export type ExportVideo = (job: VideoExport) => Promise<ExportedVideo>;
 
-export type ProbeVideo = (source: Blob, size: FrameSize) => Promise<boolean>;
+export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<boolean>;
 
-export type VideoChoice = { id: Resolution["id"]; size: FrameSize; available: boolean | undefined };
+export type VideoChoice = {
+  id: Resolution["id"];
+  size: ExportSize;
+  available: boolean | undefined;
+};
 
 export type FramesDone = { at: number; frames: number };
 
@@ -72,20 +75,16 @@ export function videoBitrate(width: number, height: number, frameRate: number): 
   return Math.min(MAX_BITRATE, Math.max(MIN_BITRATE, Math.round(bits)));
 }
 
-export function evenSize(size: FrameSize): FrameSize {
+export function evenSize(size: ExportSize): ExportSize {
   const even = (side: number) => Math.max(2, Math.round(side / 2) * 2);
   return { width: even(size.width), height: even(size.height) };
-}
-
-export function videoExportSize(width: number, height: number, scale: number): FrameSize {
-  return evenSize(exportSize(width, height, scale));
 }
 
 export function videoChoices(
   width: number,
   height: number,
-  limit: FrameSize,
-  accepted: (size: FrameSize) => boolean | undefined,
+  limit: ExportSize,
+  accepted: (size: ExportSize) => boolean | undefined,
 ): VideoChoice[] {
   return RESOLUTIONS.map(({ id, scale }) => {
     const frame = exportSize(width, height, scale);
@@ -95,7 +94,7 @@ export function videoChoices(
   });
 }
 
-export function maxVideoExport(choices: readonly VideoChoice[]): FrameSize | null {
+export function maxVideoExport(choices: readonly VideoChoice[]): ExportSize | null {
   return choices.find((choice) => choice.available)?.size ?? null;
 }
 
@@ -110,10 +109,10 @@ export function acceptedResolution(
 }
 
 export function rememberFormats(
-  canEncode: (codec: VideoCodecName, size: FrameSize, bitrate: number) => Promise<boolean>,
+  canEncode: (codec: VideoCodecName, size: ExportSize, bitrate: number) => Promise<boolean>,
 ) {
   const known = new Map<string, Promise<VideoFormat | null>>();
-  return (size: FrameSize, bitrate: number): Promise<VideoFormat | null> => {
+  return (size: ExportSize, bitrate: number): Promise<VideoFormat | null> => {
     const key = `${size.width}x${size.height}@${bitrate}`;
     let format = known.get(key);
     if (!format) {

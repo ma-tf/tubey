@@ -1,9 +1,10 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
+import type { ExportSize } from "@features/tube/limits";
 import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
-import type { FrameSize, FramesDone } from "@features/tube/video-export";
+import type { FramesDone } from "@features/tube/video-export";
 import type { RefObject } from "react";
 
 import { exportFileRemover } from "@features/tube/export-files";
@@ -44,7 +45,7 @@ type Probed = { job: number; accepted: Record<string, boolean>; unavailable: boo
 
 const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
 
-const sizeKey = ({ width, height }: FrameSize) => `${width}x${height}`;
+const sizeKey = ({ width, height }: ExportSize) => `${width}x${height}`;
 
 export type TubeError = JobKind | FailureReason | "video" | "frame-size" | "video-size" | "crashed";
 
@@ -387,7 +388,7 @@ function useExportOptions(source: LoadedSource | null) {
 
 function useVideoChoices(
   source: LoadedSource | null,
-  limit: FrameSize | null,
+  limit: ExportSize | null,
   { probed, transportRef }: ReturnType<typeof useRenderer>,
 ) {
   const askedRef = useRef(new Set<string>());

@@ -1,14 +1,12 @@
 import type { OpenVideo } from "@features/tube/video";
 
 import { VideoError } from "@features/tube/video";
-import { BlobSource, Input, MATROSKA, MP4, QTFF, VideoSampleSink, WEBM } from "mediabunny";
+import { openVideoInput } from "@features/tube/video-input";
+import { VideoSampleSink } from "mediabunny";
 
 export const openVideoFile: OpenVideo = async (file) => {
-  const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(file) });
+  const { input, track } = await openVideoInput(file);
   try {
-    if (!(await input.canRead())) throw new Error("The file is not an MP4, WebM or MOV video");
-    const [track] = await input.getVideoTracks();
-    if (!track) throw new Error("The file has no video track");
     if (!(await track.canDecode())) {
       const codec = (await track.getCodec()) ?? "unknown";
       throw new VideoError("undecodable", `This browser cannot decode the ${codec} codec`);

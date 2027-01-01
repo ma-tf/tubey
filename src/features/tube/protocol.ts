@@ -1,9 +1,9 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
+import type { ExportSize } from "@features/tube/limits";
 import type { SourceInfo } from "@features/tube/source";
 import type { Surface } from "@features/tube/surface";
 import type { VideoFailure } from "@features/tube/video";
-import type { FrameSize } from "@features/tube/video-export";
 
 export type RenderSize = { width: number; height: number; unit: number };
 
@@ -16,7 +16,7 @@ export type TubeRequest =
   | { type: "render"; job: number; size: RenderSize; time?: number }
   | { type: "export"; job: number; size: RenderSize; format: ImageType }
   | { type: "export-video"; job: number; size: RenderSize }
-  | { type: "probe-video"; job: number; size: FrameSize }
+  | { type: "probe-video"; job: number; size: ExportSize }
   | { type: "cancel"; job: number }
   | { type: "clear"; job: number };
 
@@ -24,7 +24,7 @@ export type TubeReply =
   | ({ type: "loaded"; job: number } & SourceInfo)
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob; file?: string; silent?: true }
-  | { type: "probed"; job: number; size: FrameSize; accepted: boolean; unavailable?: true }
+  | { type: "probed"; job: number; size: ExportSize; accepted: boolean; unavailable?: true }
   | { type: "progress"; job: number; progress: number; frames: number }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 

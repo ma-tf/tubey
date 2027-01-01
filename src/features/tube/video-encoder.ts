@@ -1,27 +1,21 @@
 import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-export";
-import type { StreamTargetChunk } from "mediabunny";
+import type { InputVideoTrack, StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
 import { chooseVideoFormat, rememberFormats, videoBitrate } from "@features/tube/video-export";
+import { openVideoInput } from "@features/tube/video-input";
 import {
-  BlobSource,
   Conversion,
   EncodedAudioPacketSource,
-  Input,
-  MATROSKA,
-  MP4,
   Mp4OutputFormat,
   Output,
-  QTFF,
   Quality,
   StreamTarget,
-  WEBM,
   WebMOutputFormat,
   canEncodeVideo,
 } from "mediabunny";
 
 const CHUNK_SIZE = 2 ** 22;
-const FORMATS = [MP4, QTFF, WEBM, MATROSKA];
 
 const formatAt = rememberFormats((codec, size, bitrate) =>
   canEncodeVideo(codec, { ...size, quality: new Quality({ bitrate }) }),
@@ -38,24 +32,31 @@ function encodesVideo(): Promise<boolean> {
 
 const frameRates = new WeakMap<Blob, Promise<number>>();
 
+async function frameRateOf(track: InputVideoTrack): Promise<number> {
+  return (await track.computeFrameRateMetrics()).bestGuessFrameRate;
+}
+
 async function readFrameRate(source: Blob): Promise<number> {
-  const input = new Input({ formats: FORMATS, source: new BlobSource(source) });
+  const { input, track } = await openVideoInput(source);
   try {
-    const [track] = await input.getVideoTracks();
-    if (!track) throw new Error("The file has no video track");
-    return (await track.computeFrameRateMetrics()).bestGuessFrameRate;
+    return await frameRateOf(track);
   } finally {
     input.dispose();
   }
 }
 
-export const probeVideoFile: ProbeVideo = async (source, size) => {
+function frameRateFor(source: Blob, read = () => readFrameRate(source)): Promise<number> {
   let frameRate = frameRates.get(source);
   if (!frameRate) {
-    frameRate = readFrameRate(source);
+    frameRate = read();
     frameRates.set(source, frameRate);
+    frameRate.catch(() => frameRates.delete(source));
   }
-  const bitrate = videoBitrate(size.width, size.height, await frameRate);
+  return frameRate;
+}
+
+export const probeVideoFile: ProbeVideo = async (source, size) => {
+  const bitrate = videoBitrate(size.width, size.height, await frameRateFor(source));
   if (await formatAt(size, bitrate)) return true;
   if (!(await encodesVideo())) throw new Error(NO_ENCODER);
   return false;
@@ -69,13 +70,11 @@ export const exportVideoFile: ExportVideo = async ({
   signal,
   onProgress,
 }) => {
-  const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(source) });
+  const { input, track } = await openVideoInput(source);
   try {
-    const [track] = await input.getVideoTracks();
-    if (!track) throw new Error("The file has no video track");
     const audio = await input.getPrimaryAudioTrack();
-    const { bestGuessFrameRate } = await track.computeFrameRateMetrics();
-    const bitrate = videoBitrate(size.width, size.height, bestGuessFrameRate);
+    const frameRate = await frameRateFor(source, () => frameRateOf(track));
+    const bitrate = videoBitrate(size.width, size.height, frameRate);
     const quality = new Quality({ bitrate });
     const format = await formatAt(size, bitrate);
     if (!format) {

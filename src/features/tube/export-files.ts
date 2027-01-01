@@ -2,7 +2,7 @@ import type { ExportFiles } from "@features/tube/video-export";
 
 import { EXPORT_FILE_PREFIX, sweepExports } from "@features/tube/export-sweep";
 
-export const EXPORT_DIRECTORY = "tubey-exports";
+const EXPORT_DIRECTORY = "tubey-exports";
 
 type SyncAccess = {
   write: (data: Uint8Array<ArrayBuffer>, options?: { at?: number }) => number;

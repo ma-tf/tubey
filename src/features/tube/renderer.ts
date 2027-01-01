@@ -1,11 +1,12 @@
 import type { ImageType } from "@features/tube/formats";
 import type { TriadGl } from "@features/tube/gl";
 import type { JobKind } from "@features/tube/jobs";
+import type { ExportSize } from "@features/tube/limits";
 import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 import type { OpenVideo, OpenedVideo } from "@features/tube/video";
-import type { ExportFiles, ExportVideo, FrameSize, ProbeVideo } from "@features/tube/video-export";
+import type { ExportFiles, ExportVideo, ProbeVideo } from "@features/tube/video-export";
 
 import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
@@ -255,7 +256,7 @@ export function createRenderer(deps: RendererDeps) {
     }
   };
 
-  const probe = async (job: number, size: FrameSize) => {
+  const probe = async (job: number, size: ExportSize) => {
     const source = videoFile;
     if (!source || videoJob !== job) return;
     const accepted = await Promise.resolve(deps.probeVideo?.(source, evenSize(size))).catch(

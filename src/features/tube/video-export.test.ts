@@ -7,7 +7,6 @@ import {
   timeRemaining,
   videoBitrate,
   videoChoices,
-  videoExportSize,
   videoFormatFor,
 } from "@features/tube/video-export";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -88,19 +87,6 @@ describe("evenSize", () => {
 
   it("never goes below two pixels a side", () => {
     expect(evenSize({ width: 1, height: 0.4 })).toEqual({ width: 2, height: 2 });
-  });
-});
-
-describe("videoExportSize", () => {
-  it("is the size of the Source at 1× and half of it at 0.5×", () => {
-    expect(videoExportSize(1920, 1080, 1)).toEqual({ width: 1920, height: 1080 });
-    expect(videoExportSize(1920, 1080, 0.5)).toEqual({ width: 960, height: 540 });
-    expect(videoExportSize(1920, 1080, 3)).toEqual({ width: 5760, height: 3240 });
-  });
-
-  it("has even sides where the scaled Source would be odd", () => {
-    expect(videoExportSize(854, 480, 0.5)).toEqual({ width: 428, height: 240 });
-    expect(videoExportSize(1279, 719, 1)).toEqual({ width: 1280, height: 720 });
   });
 });
 
