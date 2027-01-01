@@ -9,6 +9,7 @@ describe("isTubeReply", () => {
     expect(isTubeReply({ type: "rendered", job: 1 })).toBe(true);
     expect(isTubeReply({ type: "exported", job: 1, blob })).toBe(true);
     expect(isTubeReply({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe(true);
+    expect(isTubeReply({ type: "progress", job: 1, progress: 0.5, frames: 12 })).toBe(true);
   });
 
   it("rejects anything else", () => {
@@ -23,6 +24,7 @@ describe("replyKind", () => {
   it("files exports and export failures under export", () => {
     expect(replyKind({ type: "exported", job: 1, blob })).toBe("export");
     expect(replyKind({ type: "failed", job: 1, kind: "export", message: "no" })).toBe("export");
+    expect(replyKind({ type: "progress", job: 1, progress: 0.5, frames: 12 })).toBe("export");
   });
 
   it("files everything else under screen", () => {

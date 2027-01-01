@@ -3,6 +3,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
+import type { FramesDone } from "@features/tube/video-export";
 import type { RefObject } from "react";
 
 import { DEFAULT_TYPE, formatFor, supportedTypes } from "@features/tube/formats";
@@ -25,7 +26,7 @@ import {
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
-import { videoFormatFor } from "@features/tube/video-export";
+import { timeRemaining, videoFormatFor } from "@features/tube/video-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
@@ -34,7 +35,9 @@ const MIN_SCREEN_HEIGHT = 240;
 
 type LoadedSource = SourceInfo & { job: number };
 
-export type TubeError = JobKind | FailureReason | "crashed";
+export type TubeError = JobKind | FailureReason | "video" | "crashed";
+
+export type ExportProgress = { progress: number; remaining: number | null };
 
 export function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "image";
@@ -140,10 +143,33 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const warmedRef = useRef<Transport | null>(null);
   const requestedKeyRef = useRef<string | null>(null);
   const kindRef = useRef<SourceKind>("still");
+  const exportRef = useRef<{ first?: FramesDone } | null>(null);
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
+
+  const endSave = useCallback(() => {
+    exportRef.current = null;
+    setSaving(false);
+    setExporting(null);
+  }, []);
+
+  const beginExport = useCallback(() => {
+    exportRef.current = {};
+    setSaving(true);
+    setExporting({ progress: 0, remaining: null });
+  }, []);
+
+  const exportRunning = exporting !== null;
+
+  useEffect(() => {
+    if (!exportRunning) return;
+    const confirmLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", confirmLeaving);
+    return () => window.removeEventListener("beforeunload", confirmLeaving);
+  }, [exportRunning]);
 
   useEffect(() => {
     const settleRender = () => setRenderedKey(requestedKeyRef.current);
@@ -156,21 +182,30 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           setSource(loaded);
         } else if (reply.type === "rendered") {
           settleRender();
+        } else if (reply.type === "progress") {
+          const timed = exportRef.current;
+          if (!timed) return;
+          const { progress, frames } = reply;
+          const latest = { at: Date.now(), frames, progress };
+          if (frames > 0) timed.first ??= latest;
+          const remaining = timed.first ? timeRemaining(timed.first, latest) : null;
+          setExporting({ progress, remaining });
         } else if (reply.type === "exported") {
-          setSaving(false);
+          endSave();
           const video = videoFormatFor(reply.blob.type);
           const { extension } = video ?? formatFor(reply.blob.type);
           const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
           downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`, Boolean(video));
         } else {
+          const video = reply.kind === "export" && exportRef.current !== null;
           if (reply.kind === "screen") settleRender();
-          else setSaving(false);
-          setError(reply.reason ?? reply.kind);
+          else endSave();
+          setError(reply.reason ?? (video ? "video" : reply.kind));
         }
       },
       () => {
         settleRender();
-        setSaving(false);
+        endSave();
         setError("crashed");
       },
     );
@@ -179,7 +214,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
       transport.dispose();
       transportRef.current = null;
     };
-  }, [jobs, fileNameRef]);
+  }, [jobs, fileNameRef, endSave]);
 
   const warm = useCallback(() => {
     const transport = transportRef.current;
@@ -205,6 +240,9 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
     setSource,
     saving,
     setSaving,
+    exporting,
+    beginExport,
+    endSave,
     error,
     setError,
   };
@@ -282,6 +320,7 @@ export function useTube() {
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, error, setSource, setSaving, setError } = renderer;
+  const { exporting, beginExport, endSave } = renderer;
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
@@ -289,7 +328,7 @@ export function useTube() {
   const saveVideo = () => {
     if (!source) return;
     const size = exportSize(source.width, source.height, 1);
-    setSaving(true);
+    beginExport();
     setError(null);
     send({
       type: "export-video",
@@ -308,6 +347,7 @@ export function useTube() {
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     saving,
+    exporting,
     formats,
     resolution,
     error,
@@ -327,8 +367,12 @@ export function useTube() {
       send({ type: "clear", job: jobs.next("reset") });
       setFile(null);
       setSource(null);
-      setSaving(false);
+      endSave();
       setError(null);
+    },
+    onCancel: () => {
+      send({ type: "cancel", job: jobs.next("export") });
+      endSave();
     },
     onSaveVideo: source?.kind === "video" ? saveVideo : undefined,
     onSave: (format: ImageType) => {

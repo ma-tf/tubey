@@ -910,6 +910,125 @@ describe("createRenderer exporting a Video", () => {
     expect(events).toEqual(["create", "close", "remove export-1"]);
   });
 
+  it("reports progress with the Frames done as the Export runs", async () => {
+    const { frames } = exporter();
+    const { handle, replies } = await loadedVideo({
+      exportVideo: async (job) => {
+        job.onProgress(0);
+        for (const [index, frame] of frames.entries()) {
+          await job.treat(frame);
+          job.onProgress((index + 1) / 4);
+        }
+        return { type: "video/mp4", extension: "mp4", codec: "avc" };
+      },
+    });
+
+    await handle(savedVideo);
+
+    expect(replies.slice(1, -1)).toEqual([
+      { type: "progress", job: 2, progress: 0, frames: 0 },
+      { type: "progress", job: 2, progress: 0.25, frames: 1 },
+      { type: "progress", job: 2, progress: 0.5, frames: 2 },
+      { type: "progress", job: 2, progress: 0.75, frames: 3 },
+    ]);
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 2 });
+  });
+
+  it("stops at once on cancel, deletes the temporary file and posts nothing more", async () => {
+    const gate = deferred();
+    const { exportVideo, treated, started } = exporter();
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo,
+      render: async () => {
+        await gate.promise;
+        return true;
+      },
+    });
+
+    const saving = handle(savedVideo);
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+    expect(started[0]?.signal.aborted).toBe(false);
+    await handle({ type: "cancel", job: 3 });
+    expect(started[0]?.signal.aborted).toBe(true);
+    gate.resolve();
+    await saving;
+
+    expect(treated).toEqual([]);
+    expect(replies).toHaveLength(1);
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+  });
+
+  it("drops progress reported after a cancel", async () => {
+    const gate = deferred();
+    const { handle, replies } = await loadedVideo({
+      exportVideo: async (job) => {
+        await gate.promise;
+        job.onProgress(0.5);
+        throw new Error("The conversion was cancelled");
+      },
+    });
+
+    const saving = handle(savedVideo);
+    await handle({ type: "cancel", job: 3 });
+    gate.resolve();
+    await saving;
+
+    expect(replies).toHaveLength(1);
+  });
+
+  it("deletes the temporary file when a cancelled Export still finishes", async () => {
+    const gate = deferred();
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo: async () => {
+        await gate.promise;
+        return { type: "video/mp4", extension: "mp4", codec: "avc" };
+      },
+    });
+
+    const saving = handle(savedVideo);
+    await handle({ type: "cancel", job: 3 });
+    gate.resolve();
+    await saving;
+
+    expect(replies).toHaveLength(1);
+    expect(events.at(-1)).toBe("remove export-1");
+  });
+
+  it("signals a running Export to stop when the Source is cleared or replaced", async () => {
+    const gate = deferred();
+    const started: VideoExport[] = [];
+    const { handle } = await loadedVideo({
+      exportVideo: async (job) => {
+        started.push(job);
+        await gate.promise;
+        return { type: "video/mp4", extension: "mp4", codec: "avc" };
+      },
+    });
+
+    const first = handle(savedVideo);
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+    await handle({ type: "clear", job: 3 });
+    await handle({ type: "load", job: 4, file: clip });
+    const second = handle({ ...savedVideo, job: 5 });
+    await vi.waitFor(() => expect(started).toHaveLength(2));
+    await handle({ type: "load", job: 6, file: file(4) });
+    gate.resolve();
+    await Promise.all([first, second]);
+
+    expect(started.map((job) => job.signal.aborted)).toEqual([true, true]);
+  });
+
+  it("leaves a later Export running when an older one is cancelled late", async () => {
+    const { exportVideo, started } = exporter();
+    const { handle, replies } = await loadedVideo({ exportVideo });
+
+    await handle({ type: "cancel", job: 2 });
+    await handle({ ...savedVideo, job: 3 });
+
+    expect(started[0]?.signal.aborted).toBe(false);
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 3 });
+  });
+
   it("fails without creating a file when the Source is a Still", async () => {
     const saving = store();
     const { handle, replies } = await loaded({

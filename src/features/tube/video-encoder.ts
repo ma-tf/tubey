@@ -21,7 +21,14 @@ import {
 
 const CHUNK_SIZE = 2 ** 22;
 
-export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }) => {
+export const exportVideoFile: ExportVideo = async ({
+  source,
+  size,
+  treat,
+  file,
+  signal,
+  onProgress,
+}) => {
   const input = new Input({ formats: [MP4, QTFF, WEBM, MATROSKA], source: new BlobSource(source) });
   try {
     const [track] = await input.getVideoTracks();
@@ -71,7 +78,15 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
           : { discard: true },
     });
     if (!conversion.isValid) throw new Error("This video cannot be exported in this browser");
-    await conversion.execute();
+    const cancel = () => void conversion.cancel().catch(() => undefined);
+    signal.addEventListener("abort", cancel);
+    conversion.onProgress = onProgress;
+    try {
+      signal.throwIfAborted();
+      await conversion.execute();
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
     return format;
   } finally {
     input.dispose();

@@ -28,7 +28,11 @@ export type VideoExport = {
   size: FrameSize;
   treat: (frame: ImageBitmap) => Promise<Surface>;
   file: ExportFile;
+  signal: AbortSignal;
+  onProgress: (progress: number) => void;
 };
+
+export type FramesDone = { at: number; frames: number };
 
 export type ExportVideo = (job: VideoExport) => Promise<VideoFormat>;
 
@@ -37,6 +41,7 @@ const DEFAULT_FRAME_RATE = 30;
 const MAX_FRAME_RATE = 60;
 const MIN_BITRATE = 1_000_000;
 const MAX_BITRATE = 80_000_000;
+const MIN_TIMED_FRAMES = 20;
 
 export async function chooseVideoFormat(
   canEncode: (codec: VideoCodecName) => Promise<boolean>,
@@ -60,4 +65,14 @@ export function videoBitrate(width: number, height: number, frameRate: number): 
 export function evenSize(size: FrameSize): FrameSize {
   const even = (side: number) => Math.max(2, Math.round(side / 2) * 2);
   return { width: even(size.width), height: even(size.height) };
+}
+
+export function timeRemaining(
+  first: FramesDone,
+  latest: FramesDone & { progress: number },
+): number | null {
+  const timed = latest.frames - first.frames;
+  if (timed < MIN_TIMED_FRAMES || !(latest.progress > 0)) return null;
+  const left = latest.frames / Math.min(1, latest.progress) - latest.frames;
+  return (((latest.at - first.at) / timed) * left) / 1000;
 }

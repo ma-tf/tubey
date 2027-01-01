@@ -2,6 +2,7 @@ import {
   VIDEO_FORMATS,
   chooseVideoFormat,
   evenSize,
+  timeRemaining,
   videoBitrate,
   videoFormatFor,
 } from "@features/tube/video-export";
@@ -83,5 +84,25 @@ describe("evenSize", () => {
 
   it("never goes below two pixels a side", () => {
     expect(evenSize({ width: 1, height: 0.4 })).toEqual({ width: 2, height: 2 });
+  });
+});
+
+describe("timeRemaining", () => {
+  const first = { at: 1000, frames: 1 };
+
+  it("spreads the time each Frame has taken over the Frames still to do", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 0.25 })).toBe(25.2);
+  });
+
+  it("makes no estimate until twenty Frames have been timed", () => {
+    expect(timeRemaining(first, { at: 8600, frames: 20, progress: 0.25 })).toBeNull();
+  });
+
+  it("makes no estimate while no progress is known", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 0 })).toBeNull();
+  });
+
+  it("has nothing left once the Export is complete", () => {
+    expect(timeRemaining(first, { at: 9000, frames: 21, progress: 1 })).toBe(0);
   });
 });
