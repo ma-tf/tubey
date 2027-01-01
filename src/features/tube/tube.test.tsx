@@ -525,6 +525,7 @@ describe("TubeWorkbench", () => {
     openVideo();
     answer((size) => size.width <= 40);
     pick("Original");
+    settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -627,6 +628,7 @@ describe("TubeWorkbench", () => {
 
   it("does not ask before the page is left while a Frame is saved", () => {
     loadVideo();
+    settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -640,6 +642,7 @@ describe("TubeWorkbench", () => {
 
   it("keeps the Still wording when a Frame cannot be saved", () => {
     loadVideo();
+    settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -722,6 +725,27 @@ describe("TubeWorkbench", () => {
     expect(scrubber()?.value).toBe("7");
   });
 
+  it("saves the Frame the scrubber shows, not the one it has just left", () => {
+    loadVideo();
+    settle();
+    const saveFrame = () => {
+      act(() => {
+        container.querySelectorAll("button")[1]?.click();
+      });
+      act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      });
+      return sent.filter((request) => request.type === "export");
+    };
+
+    scrubTo(12.5);
+    expect(saveFrame()).toHaveLength(0);
+
+    settle();
+    expect(saveFrame()).toHaveLength(1);
+  });
+
   it.each([
     ["unsupported here", "unsupported", "This browser can’t open videos. Images still work."],
     [
@@ -759,6 +783,7 @@ describe("TubeWorkbench", () => {
       time: 2,
     });
 
+    settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -813,6 +838,7 @@ describe("TubeWorkbench", () => {
       time: 2,
     });
 
+    settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -1130,6 +1156,40 @@ describe("TubeScreen", () => {
 
     act(() => items[2]?.click());
     expect(onSave).toHaveBeenCalledWith("image/webp");
+  });
+
+  it("withholds Save frame while the Frame for a newer position is on its way", () => {
+    const onSave = vi.fn();
+    screen({ source: { kind: "video", width: 40, height: 30 }, rendering: true, onSave });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>("[role=group] [role=menuitem]"),
+    );
+    act(() => items[0]?.click());
+
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("still saves a Still while its Screen renders", () => {
+    const onSave = vi.fn();
+    screen({ source: { kind: "still", width: 40, height: 30 }, rendering: true, onSave });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+
+    expect(onSave).toHaveBeenCalledWith("image/png");
   });
 
   it("does not offer Save frame for a Still", () => {

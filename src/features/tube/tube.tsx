@@ -192,10 +192,11 @@ export function TubeScreen({
   const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
   const videoFits = videoChoice ? videoChoice.available : true;
   const maxOutput = videoChoices ? maxVideoExport(videoChoices) : maxExport;
+  const awaited = video && rendering;
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
     return (
-      <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
+      <DropdownMenuItem key={type} disabled={!supported || awaited} onClick={() => onSave(type)}>
         {supported ? label : `${label} (not supported)`}
       </DropdownMenuItem>
     );
