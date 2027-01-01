@@ -1,6 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { RenderSize, TubeRequest } from "@features/tube/protocol";
+import type { SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
@@ -29,7 +30,7 @@ const RESIZE_DELAY = 150;
 const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
-type LoadedSource = { width: number; height: number; job: number };
+type LoadedSource = { kind: SourceKind; width: number; height: number; job: number };
 
 export type TubeError = "screen" | "export" | "size" | "crashed";
 
@@ -143,7 +144,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
       (reply) => {
         if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
         if (reply.type === "loaded") {
-          setSource({ width: reply.width, height: reply.height, job: reply.job });
+          setSource({ kind: reply.kind, width: reply.width, height: reply.height, job: reply.job });
         } else if (reply.type === "rendered") {
           settleRender();
         } else if (reply.type === "exported") {

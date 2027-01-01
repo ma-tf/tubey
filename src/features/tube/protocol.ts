@@ -1,5 +1,6 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
+import type { SourceKind } from "@features/tube/source";
 import type { Surface } from "@features/tube/surface";
 
 export type RenderSize = { width: number; height: number; unit: number };
@@ -13,7 +14,7 @@ export type TubeRequest =
   | { type: "clear"; job: number };
 
 export type TubeReply =
-  | { type: "loaded"; job: number; width: number; height: number }
+  | { type: "loaded"; job: number; kind: SourceKind; width: number; height: number }
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; blob: Blob }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: "size" };

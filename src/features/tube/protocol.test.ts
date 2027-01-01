@@ -5,7 +5,7 @@ const blob = new Blob(["png"], { type: "image/png" });
 
 describe("isTubeReply", () => {
   it("accepts the worker's replies", () => {
-    expect(isTubeReply({ type: "loaded", job: 1, width: 2, height: 3 })).toBe(true);
+    expect(isTubeReply({ type: "loaded", job: 1, kind: "still", width: 2, height: 3 })).toBe(true);
     expect(isTubeReply({ type: "rendered", job: 1 })).toBe(true);
     expect(isTubeReply({ type: "exported", job: 1, blob })).toBe(true);
     expect(isTubeReply({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe(true);
@@ -26,7 +26,9 @@ describe("replyKind", () => {
   });
 
   it("files everything else under screen", () => {
-    expect(replyKind({ type: "loaded", job: 1, width: 1, height: 1 })).toBe("screen");
+    expect(replyKind({ type: "loaded", job: 1, kind: "still", width: 1, height: 1 })).toBe(
+      "screen",
+    );
     expect(replyKind({ type: "rendered", job: 1 })).toBe("screen");
     expect(replyKind({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe("screen");
   });

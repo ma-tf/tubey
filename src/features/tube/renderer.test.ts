@@ -73,10 +73,10 @@ const exported = { type: "export", job: 2, size, format: "image/png" } as const;
 const failed = { type: "failed", job: 2, kind: "export" } as const;
 
 describe("createRenderer", () => {
-  it("decodes a file and reports its size", async () => {
+  it("loads a file as a Still and reports its size", async () => {
     const { replies } = await loaded();
 
-    expect(replies).toEqual([{ type: "loaded", job: 1, width: 4, height: 2 }]);
+    expect(replies).toEqual([{ type: "loaded", job: 1, kind: "still", width: 4, height: 2 }]);
   });
 
   it("renders the attached canvas and reports the job", async () => {
@@ -86,7 +86,7 @@ describe("createRenderer", () => {
 
     expect(render).toHaveBeenCalledWith(
       canvas,
-      expect.objectContaining({ source: expect.anything() }),
+      expect.objectContaining({ picture: expect.objectContaining({ width: 4, height: 2 }) }),
     );
     expect(replies.at(-1)).toEqual({ type: "rendered", job: 2 });
   });
@@ -126,8 +126,23 @@ describe("createRenderer", () => {
     gate.resolve();
     await slow;
 
-    expect(replies).toEqual([{ type: "loaded", job: 2, width: 2, height: 1 }]);
+    expect(replies).toEqual([{ type: "loaded", job: 2, kind: "still", width: 2, height: 1 }]);
     expect(closed).toEqual([1]);
+  });
+
+  it("closes the picture a newer one replaces", async () => {
+    const closed: number[] = [];
+    const { handle } = setup({
+      decode: async (blob) =>
+        ({ width: blob.size, height: 1, close: () => closed.push(blob.size) }) as never,
+    });
+
+    await handle({ type: "load", job: 1, file: file(1) });
+    await handle({ type: "load", job: 2, file: file(2) });
+    expect(closed).toEqual([1]);
+    await handle({ type: "clear", job: 3 });
+
+    expect(closed).toEqual([1, 2]);
   });
 
   it("drops renders and exports after a clear", async () => {
@@ -145,7 +160,7 @@ describe("createRenderer", () => {
     gate.resolve();
     await Promise.all([screen, saved]);
 
-    expect(replies).toEqual([{ type: "loaded", job: 1, width: 4, height: 2 }]);
+    expect(replies).toEqual([{ type: "loaded", job: 1, kind: "still", width: 4, height: 2 }]);
   });
 
   it("exports into its own surface and posts the blob", async () => {

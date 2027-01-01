@@ -27,7 +27,7 @@ export const RESOLUTIONS = [
 export type Resolution = (typeof RESOLUTIONS)[number];
 
 export type RenderInput = {
-  source: ImageBitmap;
+  picture: ImageBitmap;
   grain: ImageBitmap | undefined;
   width: number;
   height: number;
@@ -44,13 +44,13 @@ export function flatWidth(outputWidth: number, compositionWidth: number, cell: n
 }
 
 export async function renderTube(target: Surface, input: RenderInput): Promise<boolean> {
-  const width = input.source.width * COMPOSITION_SCALE;
-  const height = input.source.height * COMPOSITION_SCALE;
+  const width = input.picture.width * COMPOSITION_SCALE;
+  const height = input.picture.height * COMPOSITION_SCALE;
   const flat = input.createSurface(1, 1);
   const gl = input.readback && cpuExport(input.width, input.height) ? null : input.gl;
   const painted = await paintTriads(flat, {
     gl,
-    source: input.source,
+    source: input.picture,
     grain: input.grain,
     width,
     height,

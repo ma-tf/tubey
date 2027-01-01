@@ -29,13 +29,10 @@ import { FORMATS } from "@features/tube/formats";
 import { TubeGallery } from "@features/tube/gallery";
 import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
+import { sourceKind } from "@features/tube/source";
 import { useTube, type TubeError } from "@features/tube/use-tube";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
-
-function isImage(file: File | null | undefined): file is File {
-  return Boolean(file?.type.startsWith("image/"));
-}
 
 export function TubeUpload({
   onFile,
@@ -48,7 +45,7 @@ export function TubeUpload({
   const [dragging, setDragging] = useState(false);
 
   const accept = (file: File | null | undefined) => {
-    if (isImage(file)) onFile(file);
+    if (file && sourceKind(file)) onFile(file);
   };
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {

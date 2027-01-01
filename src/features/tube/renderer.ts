@@ -32,13 +32,18 @@ export function createRenderer(deps: RendererDeps) {
   let canvas: Surface | undefined;
   let gl: TriadGl | null | undefined;
   const glFor = () => (gl ??= deps.createGl?.() ?? null);
-  let source: ImageBitmap | undefined;
+  let picture: ImageBitmap | undefined;
+
+  const show = (next?: ImageBitmap) => {
+    picture?.close();
+    picture = next;
+  };
 
   const draw = async (kind: JobKind, job: number, size: RenderSize, target: Surface) => {
-    const current = source;
+    const current = picture;
     if (!current) return false;
     const input = {
-      source: current,
+      picture: current,
       grain: await grainFor(),
       ...size,
       createSurface: deps.createSurface,
@@ -54,9 +59,14 @@ export function createRenderer(deps: RendererDeps) {
     void grainFor();
     const decoded = await deps.decode(file);
     if (!jobs.isCurrent("screen", job)) return decoded.close();
-    source?.close();
-    source = decoded;
-    deps.post({ type: "loaded", job, width: decoded.width, height: decoded.height });
+    show(decoded);
+    deps.post({
+      type: "loaded",
+      job,
+      kind: "still",
+      width: decoded.width,
+      height: decoded.height,
+    });
   };
 
   const renderScreen = async (job: number, size: RenderSize) => {
@@ -90,8 +100,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const clear = (job: number) => {
     jobs.reset(job);
-    source?.close();
-    source = undefined;
+    show();
   };
 
   const run = async (kind: JobKind, job: number, task: () => Promise<void> | void) => {
