@@ -1,6 +1,6 @@
 import type { ImageType } from "@features/tube/formats";
-import type { JobKind, JobTracker } from "@features/tube/jobs";
-import type { TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
+import type { JobKind } from "@features/tube/jobs";
+import type { RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
@@ -13,7 +13,6 @@ import {
   fittingResolution,
   maxExportSize,
   maxPixels,
-  type ExportLimits,
 } from "@features/tube/limits";
 import { replyKind } from "@features/tube/protocol";
 import {
@@ -30,16 +29,12 @@ const RESIZE_DELAY = 150;
 const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
-type SourceSize = { width: number; height: number };
+type LoadedSource = { width: number; height: number; job: number };
 
-type LoadedSource = SourceSize & { job: number };
+export type TubeError = "screen" | "export" | "size" | "crashed";
 
 export function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "image";
-}
-
-function density(): number {
-  return Math.min(window.devicePixelRatio || 1, MAX_DENSITY);
 }
 
 function downloadBlob(blob: Blob, name: string) {
@@ -91,79 +86,9 @@ function useResizeTick() {
   return tick;
 }
 
-function useJobs() {
-  const counter = useRef(0);
-  const [tracker] = useState(createJobTracker);
-  const next = useCallback(
-    (kind: JobKind | "reset") => {
-      counter.current += 1;
-      if (kind === "reset") tracker.reset(counter.current);
-      else tracker.begin(kind, counter.current);
-      return counter.current;
-    },
-    [tracker],
-  );
-  return { next, tracker };
-}
-
-type ReplyHandlers = {
-  setSource: (source: LoadedSource) => void;
-  settleRender: () => void;
-  setSaving: (saving: boolean) => void;
-  setError: (error: TubeError | null) => void;
-  fileName: () => string;
-};
-
-export type TubeError = "screen" | "export" | "size" | "crashed";
-
-function applyReply(reply: TubeReply, handlers: ReplyHandlers) {
-  switch (reply.type) {
-    case "loaded":
-      handlers.setSource({ width: reply.width, height: reply.height, job: reply.job });
-      return;
-    case "rendered":
-      handlers.settleRender();
-      return;
-    case "exported":
-      handlers.setSaving(false);
-      downloadBlob(
-        reply.blob,
-        `${handlers.fileName()}-tube.${formatFor(reply.blob.type).extension}`,
-      );
-      return;
-    case "failed":
-      if (reply.kind === "screen") handlers.settleRender();
-      else handlers.setSaving(false);
-      handlers.setError(reply.reason === "size" ? "size" : reply.kind);
-  }
-}
-
-function useTransport(tracker: JobTracker, handlers: ReplyHandlers) {
-  const transportRef = useRef<Transport | null>(null);
-  useEffect(() => {
-    const transport = createTransport();
-    transport.listen(
-      (reply) => {
-        if (tracker.isCurrent(replyKind(reply), reply.job)) applyReply(reply, handlers);
-      },
-      () => {
-        handlers.settleRender();
-        handlers.setSaving(false);
-        handlers.setError("crashed");
-      },
-    );
-    transportRef.current = transport;
-    return () => {
-      transport.dispose();
-      transportRef.current = null;
-    };
-  }, [tracker, handlers]);
-  return transportRef;
-}
-
-function fitCanvas(canvas: HTMLCanvasElement, source: SourceSize): RenderSize {
+function fitCanvas(canvas: HTMLCanvasElement, source: LoadedSource): RenderSize {
   const display = displaySize(source.width, source.height, availableSpace(canvas));
-  const unit = density();
+  const unit = Math.min(window.devicePixelRatio || 1, MAX_DENSITY);
   canvas.style.width = `${display.width}px`;
   canvas.style.height = `${display.height}px`;
   return {
@@ -171,64 +96,6 @@ function fitCanvas(canvas: HTMLCanvasElement, source: SourceSize): RenderSize {
     height: Math.round(display.height * unit),
     unit,
   };
-}
-
-function useRenderStatus(source: LoadedSource | null, tick: number) {
-  const requestedKeyRef = useRef<string | null>(null);
-  const [renderedKey, setRenderedKey] = useState<string | null>(null);
-  const renderKey = source ? `${source.job}:${tick}` : null;
-  const settle = useCallback(() => setRenderedKey(requestedKeyRef.current), []);
-  return {
-    renderKey,
-    requestedKeyRef,
-    settle,
-    rendering: renderKey !== null && renderKey !== renderedKey,
-  };
-}
-
-type ScreenSync = {
-  source: LoadedSource | null;
-  renderKey: string | null;
-  requestedKeyRef: RefObject<string | null>;
-  next: (kind: Extract<JobKind, "screen">) => number;
-  transportRef: RefObject<Transport | null>;
-};
-
-function useScreenSync({ source, renderKey, requestedKeyRef, next, transportRef }: ScreenSync) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const attachedRef = useRef<HTMLCanvasElement | null>(null);
-  const displayWidthRef = useRef(1);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const transport = transportRef.current;
-    if (!source || !canvas || !transport) return;
-    if (attachedRef.current !== canvas) transport.attach(canvas);
-    attachedRef.current = canvas;
-    const size = fitCanvas(canvas, source);
-    displayWidthRef.current = size.width / size.unit;
-    requestedKeyRef.current = renderKey;
-    transport.send({ type: "render", job: next("screen"), size });
-  }, [source, renderKey, requestedKeyRef, next, transportRef]);
-  return { canvasRef, displayWidthRef };
-}
-
-function useFormats() {
-  const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
-  useEffect(() => {
-    void supportedTypes().then(setFormats);
-  }, []);
-  return formats;
-}
-
-function useLimits(): ExportLimits {
-  const [limits, setLimits] = useState<ExportLimits>(() => ({
-    maxSide: DEFAULT_MAX_SIDE,
-    maxPixels: maxPixels(),
-  }));
-  useEffect(() => {
-    setLimits({ maxSide: detectMaxSide(), maxPixels: maxPixels() });
-  }, []);
-  return limits;
 }
 
 function useObjectUrl(file: File | null) {
@@ -245,79 +112,133 @@ function useObjectUrl(file: File | null) {
   return url;
 }
 
-function useReplyState() {
+function createJobs() {
+  const tracker = createJobTracker();
+  let count = 0;
+  return {
+    isCurrent: tracker.isCurrent,
+    next: (kind: JobKind | "reset") => {
+      count += 1;
+      if (kind === "reset") tracker.reset(count);
+      else tracker.begin(kind, count);
+      return count;
+    },
+  };
+}
+
+type Jobs = ReturnType<typeof createJobs>;
+
+function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
+  const transportRef = useRef<Transport | null>(null);
+  const warmedRef = useRef<Transport | null>(null);
+  const requestedKeyRef = useRef<string | null>(null);
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
-  return { source, setSource, saving, setSaving, error, setError };
+  const [renderedKey, setRenderedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const settleRender = () => setRenderedKey(requestedKeyRef.current);
+    const transport = createTransport(
+      (reply) => {
+        if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
+        if (reply.type === "loaded") {
+          setSource({ width: reply.width, height: reply.height, job: reply.job });
+        } else if (reply.type === "rendered") {
+          settleRender();
+        } else if (reply.type === "exported") {
+          setSaving(false);
+          const { extension } = formatFor(reply.blob.type);
+          downloadBlob(reply.blob, `${fileNameRef.current}-tube.${extension}`);
+        } else {
+          if (reply.kind === "screen") settleRender();
+          else setSaving(false);
+          setError(reply.reason === "size" ? "size" : reply.kind);
+        }
+      },
+      () => {
+        settleRender();
+        setSaving(false);
+        setError("crashed");
+      },
+    );
+    transportRef.current = transport;
+    return () => {
+      transport.dispose();
+      transportRef.current = null;
+    };
+  }, [jobs, fileNameRef]);
+
+  const warm = useCallback(() => {
+    const transport = transportRef.current;
+    if (!transport || warmedRef.current === transport) return;
+    warmedRef.current = transport;
+    transport.send({ type: "warm" });
+  }, []);
+
+  useEffect(() => {
+    const onDragEnter = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) warm();
+    };
+    window.addEventListener("dragenter", onDragEnter);
+    return () => window.removeEventListener("dragenter", onDragEnter);
+  }, [warm]);
+
+  return {
+    warm,
+    transportRef,
+    requestedKeyRef,
+    renderedKey,
+    source,
+    setSource,
+    saving,
+    setSaving,
+    error,
+    setError,
+  };
 }
 
-type ReplyState = ReturnType<typeof useReplyState>;
-
-function useRenderer(
-  { source, setSource, setSaving, setError }: ReplyState,
-  fileNameRef: RefObject<string>,
+function useScreenSync(
+  jobs: Jobs,
+  { source, transportRef, requestedKeyRef }: ReturnType<typeof useRenderer>,
 ) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const attachedRef = useRef<HTMLCanvasElement | null>(null);
+  const displayWidthRef = useRef(1);
   const tick = useResizeTick();
-  const { next, tracker } = useJobs();
-  const { renderKey, requestedKeyRef, settle, rendering } = useRenderStatus(source, tick);
-  const handlers = useMemo<ReplyHandlers>(
-    () => ({
-      setSource,
-      settleRender: settle,
-      setSaving,
-      setError,
-      fileName: () => fileNameRef.current,
-    }),
-    [setSource, settle, setSaving, setError, fileNameRef],
-  );
-  const transportRef = useTransport(tracker, handlers);
-  const screen = useScreenSync({ source, renderKey, requestedKeyRef, next, transportRef });
-  const send = useCallback(
-    (request: TubeRequest) => transportRef.current?.send(request),
-    [transportRef],
-  );
-  return { ...screen, next, send, rendering };
+  const renderKey = source ? `${source.job}:${tick}` : null;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const transport = transportRef.current;
+    if (!source || !canvas || !transport) return;
+    if (attachedRef.current !== canvas) transport.attach(canvas);
+    attachedRef.current = canvas;
+    const size = fitCanvas(canvas, source);
+    displayWidthRef.current = size.width / size.unit;
+    requestedKeyRef.current = renderKey;
+    transport.send({ type: "render", job: jobs.next("screen"), size });
+  }, [source, renderKey, jobs, transportRef, requestedKeyRef]);
+
+  return { canvasRef, displayWidthRef, renderKey };
 }
 
-type Renderer = ReturnType<typeof useRenderer>;
-
-function useUpload(
-  { setSource, setSaving, setError }: ReplyState,
-  { next, send }: Renderer,
-  fileNameRef: RefObject<string>,
-) {
-  const [file, setFile] = useState<File | null>(null);
-  const originalUrl = useObjectUrl(file);
-
-  const load = useCallback(
-    (file: File) => {
-      fileNameRef.current = baseName(file.name);
-      setFile(file);
-      setError(null);
-      send({ type: "load", job: next("reset"), file });
-    },
-    [next, send, setError, fileNameRef],
-  );
-
-  const clear = useCallback(() => {
-    send({ type: "clear", job: next("reset") });
-    setFile(null);
-    setSource(null);
-    setSaving(false);
-    setError(null);
-  }, [next, send, setSource, setSaving, setError]);
-
-  return { originalUrl, load, clear };
-}
-
-function useExport(
-  { source, setSaving, setError }: ReplyState,
-  { next, send, displayWidthRef }: Renderer,
-  maxExport: SourceSize | null,
-) {
-  const formats = useFormats();
+function useExportOptions(source: LoadedSource | null) {
+  const [formats, setFormats] = useState<ImageType[]>([DEFAULT_TYPE]);
   const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[0]);
+  const [limits, setLimits] = useState(() => ({
+    maxSide: DEFAULT_MAX_SIDE,
+    maxPixels: maxPixels(),
+  }));
+  const maxExport = useMemo(
+    () => (source ? maxExportSize(source.width, source.height, limits) : null),
+    [source, limits],
+  );
+
+  useEffect(() => {
+    setLimits({ maxSide: detectMaxSide(), maxPixels: maxPixels() });
+    void supportedTypes().then(setFormats);
+  }, []);
 
   useEffect(() => {
     if (!source || !maxExport) return;
@@ -327,48 +248,57 @@ function useExport(
     if (fitting) setResolution(fitting);
   }, [source, maxExport, resolution]);
 
-  const save = useCallback(
-    (format: ImageType) => {
+  return { formats, maxExport, resolution, setResolution };
+}
+
+export function useTube() {
+  const fileNameRef = useRef("image");
+  const [jobs] = useState(createJobs);
+  const [file, setFile] = useState<File | null>(null);
+  const renderer = useRenderer(jobs, fileNameRef);
+  const { source, saving, error, setSource, setSaving, setError } = renderer;
+  const { canvasRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
+  const originalUrl = useObjectUrl(file);
+  const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
+  const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
+
+  return {
+    canvasRef,
+    originalUrl,
+    rendering: renderKey !== null && renderKey !== renderer.renderedKey,
+    large: source !== null && isLargeImage(source.width, source.height),
+    source,
+    maxExport,
+    saving,
+    formats,
+    resolution,
+    error,
+    warm: renderer.warm,
+    onResolutionChange: setResolution,
+    onFile: (next: File) => {
+      fileNameRef.current = baseName(next.name);
+      setFile(next);
+      setError(null);
+      send({ type: "load", job: jobs.next("reset"), file: next });
+    },
+    onClear: () => {
+      send({ type: "clear", job: jobs.next("reset") });
+      setFile(null);
+      setSource(null);
+      setSaving(false);
+      setError(null);
+    },
+    onSave: (format: ImageType) => {
       if (!source) return;
       const size = exportSize(source.width, source.height, resolution.scale);
       setSaving(true);
       setError(null);
       send({
         type: "export",
-        job: next("export"),
+        job: jobs.next("export"),
         size: { ...size, unit: size.width / displayWidthRef.current },
         format,
       });
     },
-    [source, next, send, displayWidthRef, resolution, setSaving, setError],
-  );
-
-  return { formats, resolution, setResolution, save };
-}
-
-export function useTube() {
-  const fileNameRef = useRef("image");
-  const state = useReplyState();
-  const limits = useLimits();
-  const { source, saving, error } = state;
-  const maxExport = useMemo(
-    () => (source ? maxExportSize(source.width, source.height, limits) : null),
-    [source, limits],
-  );
-  const renderer = useRenderer(state, fileNameRef);
-  const upload = useUpload(state, renderer, fileNameRef);
-  const output = useExport(state, renderer, maxExport);
-
-  return {
-    ...upload,
-    ...output,
-    source,
-    maxExport,
-    canvasRef: renderer.canvasRef,
-    loaded: source !== null,
-    large: source !== null && isLargeImage(source.width, source.height),
-    saving,
-    rendering: renderer.rendering,
-    error,
   };
 }

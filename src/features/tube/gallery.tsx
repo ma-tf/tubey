@@ -1,5 +1,4 @@
 import type { Example } from "@features/tube/examples";
-import type { ComponentProps } from "react";
 
 import {
   Dialog,
@@ -14,7 +13,6 @@ import {
   ImageComparisonSlider,
 } from "@components/ui/image-comparison";
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
-import { cn } from "cn";
 
 function ExampleDialog({ example, priority }: { example: Example; priority: boolean }) {
   const { title, subject, thumbnail, result, original, credit, source, licence, shareAlike } =
@@ -43,7 +41,7 @@ function ExampleDialog({ example, priority }: { example: Example; priority: bool
             draggable={false}
             className="block h-auto w-full"
           />
-          <ImageComparisonImage src={original} alt={`${subject}, original`} position="right" />
+          <ImageComparisonImage src={original} alt={`${subject}, original`} />
           <ImageComparisonSlider label="Share of the original image shown" />
         </ImageComparison>
         <DialogDescription>
@@ -63,13 +61,9 @@ function ExampleDialog({ example, priority }: { example: Example; priority: bool
   );
 }
 
-export function TubeGallery({ className, ...props }: ComponentProps<"section">) {
+export function TubeGallery() {
   return (
-    <section
-      aria-labelledby="examples-title"
-      className={cn("flex flex-col gap-4", className)}
-      {...props}
-    >
+    <section aria-labelledby="examples-title" className="flex flex-col gap-4">
       <h2 id="examples-title" className="text-lg font-medium tracking-tight">
         Examples
       </h2>

@@ -1,5 +1,4 @@
 import type { TriadGrid } from "@features/tube/layout";
-import type { Homography } from "@features/tube/project";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 
 import {
@@ -9,29 +8,26 @@ import {
   VERTEX_SHADER,
 } from "@features/tube/gl-shaders";
 import { GLOW_ALPHA, GLOW_CONTRAST } from "@features/tube/glow";
-import { tubeHomography, invertHomography } from "@features/tube/project";
+import { invertHomography, tubeHomography } from "@features/tube/project";
 import { contextGl } from "@features/tube/surface";
 
 type Gl = WebGL2RenderingContext;
 
 export type GlLimits = { texture: number; renderbuffer: number; viewport: number };
 
-type Programs = { triad: WebGLProgram; blur: WebGLProgram; composite: WebGLProgram };
-
 type Target = { texture: WebGLTexture; framebuffer: WebGLFramebuffer };
-
-type Targets = { width: number; height: number; list: [Target, Target, Target] };
-
-type Sampled = { from: Surface; texture: WebGLTexture };
 
 type State = {
   gl: Gl;
   surface: Surface;
-  programs: Programs;
+  triad: WebGLProgram;
+  blur: WebGLProgram;
+  composite: WebGLProgram;
   limits: GlLimits;
   lost: boolean;
-  targets?: Targets;
-  sampled?: Sampled;
+  targets: Target[];
+  sampled?: { from: Surface; texture: WebGLTexture };
+  shown?: { samples: Surface; key: string } | undefined;
 };
 
 export type TriadGl = {
@@ -67,13 +63,6 @@ function program(gl: Gl, fragment: string): WebGLProgram | null {
   return gl.getProgramParameter(linked, gl.LINK_STATUS) ? linked : null;
 }
 
-function programs(gl: Gl): Programs | null {
-  const triad = program(gl, TRIAD_SHADER);
-  const blur = program(gl, BLUR_SHADER);
-  const composite = program(gl, COMPOSITE_SHADER);
-  return triad && blur && composite ? { triad, blur, composite } : null;
-}
-
 function readLimits(gl: Gl): GlLimits {
   const viewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array;
   return {
@@ -84,8 +73,7 @@ function readLimits(gl: Gl): GlLimits {
 }
 
 function bindTriangle(gl: Gl) {
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -101,12 +89,16 @@ function emptyTexture(gl: Gl): WebGLTexture {
   return texture;
 }
 
-function sampleTexture(gl: Gl, samples: Surface): WebGLTexture {
+function sampleTexture(state: State, samples: Surface): WebGLTexture {
+  const { gl, sampled } = state;
+  if (sampled?.from === samples) return sampled.texture;
+  if (sampled) gl.deleteTexture(sampled.texture);
   const texture = emptyTexture(gl);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, samples);
+  state.sampled = { from: samples, texture };
   return texture;
 }
 
@@ -119,118 +111,95 @@ function renderTarget(gl: Gl, width: number, height: number): Target {
   return { texture, framebuffer };
 }
 
-function bindTexture(gl: Gl, use: WebGLProgram, name: string, unit: number, texture: WebGLTexture) {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.uniform1i(gl.getUniformLocation(use, name), unit);
-}
-
-function draw(gl: Gl, framebuffer: WebGLFramebuffer | null, width: number, height: number) {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-  gl.viewport(0, 0, width, height);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-}
-
-function tiltUniforms(gl: Gl, use: WebGLProgram, width: number) {
-  const forward: Homography = tubeHomography(width);
-  gl.uniformMatrix3fv(gl.getUniformLocation(use, "forwardTilt"), true, new Float32Array(forward));
-  gl.uniformMatrix3fv(
-    gl.getUniformLocation(use, "inverseTilt"),
-    true,
-    new Float32Array(invertHomography(forward)),
-  );
-}
-
-function drawTriads(state: State, samples: WebGLTexture, layout: TriadGrid, target: Target) {
-  const { gl } = state;
-  const use = state.programs.triad;
-  gl.useProgram(use);
-  bindTexture(gl, use, "samples", 0, samples);
-  gl.uniform2f(gl.getUniformLocation(use, "size"), layout.width, layout.height);
-  gl.uniform1f(gl.getUniformLocation(use, "cell"), layout.cell);
-  gl.uniform1f(gl.getUniformLocation(use, "pitch"), layout.pitch);
-  gl.uniform2i(gl.getUniformLocation(use, "grid"), layout.columns, layout.rows);
-  gl.uniform2i(gl.getUniformLocation(use, "sampleSize"), layout.sampleColumns, layout.sampleRows);
-  tiltUniforms(gl, use, layout.width);
-  draw(gl, target.framebuffer, layout.width, layout.height);
-}
-
-type BlurPass = { from: WebGLTexture; to: Target; across: boolean; contrast: number };
-
-function drawBlur(state: State, pass: BlurPass, layout: TriadGrid, sigma: number) {
-  const { gl } = state;
-  const use = state.programs.blur;
-  const spread = Math.max(sigma, 0.001);
-  gl.useProgram(use);
-  bindTexture(gl, use, "image", 0, pass.from);
-  gl.uniform2i(gl.getUniformLocation(use, "direction"), pass.across ? 1 : 0, pass.across ? 0 : 1);
-  gl.uniform1i(gl.getUniformLocation(use, "taps"), blurTaps(spread));
-  gl.uniform1f(gl.getUniformLocation(use, "sigma"), spread);
-  gl.uniform1f(gl.getUniformLocation(use, "contrast"), pass.contrast);
-  draw(gl, pass.to.framebuffer, layout.width, layout.height);
-}
-
-function drawComposite(state: State, triads: Target, glow: Target, layout: TriadGrid) {
-  const { gl } = state;
-  const use = state.programs.composite;
-  gl.useProgram(use);
-  bindTexture(gl, use, "base", 0, triads.texture);
-  bindTexture(gl, use, "glow", 1, glow.texture);
-  gl.uniform1f(gl.getUniformLocation(use, "strength"), GLOW_ALPHA);
-  draw(gl, null, layout.width, layout.height);
-}
-
-function targetsFor(state: State, width: number, height: number): [Target, Target, Target] {
-  const { gl, targets } = state;
-  if (targets?.width === width && targets.height === height) return targets.list;
-  for (const target of targets?.list ?? []) {
+function resize(state: State, width: number, height: number) {
+  const { gl, surface, targets } = state;
+  if (targets.length > 0 && surface.width === width && surface.height === height) return;
+  if (surface.width !== width) surface.width = width;
+  if (surface.height !== height) surface.height = height;
+  for (const target of targets) {
     gl.deleteFramebuffer(target.framebuffer);
     gl.deleteTexture(target.texture);
   }
-  const list: [Target, Target, Target] = [
-    renderTarget(gl, width, height),
-    renderTarget(gl, width, height),
-    renderTarget(gl, width, height),
-  ];
-  state.targets = { width, height, list };
-  return list;
+  state.targets = [0, 1, 2].map(() => renderTarget(gl, width, height));
 }
 
-function samplesFor(state: State, samples: Surface): WebGLTexture {
-  if (state.sampled?.from === samples) return state.sampled.texture;
-  if (state.sampled) state.gl.deleteTexture(state.sampled.texture);
-  const texture = sampleTexture(state.gl, samples);
-  state.sampled = { from: samples, texture };
-  return texture;
+function pass(state: State, use: WebGLProgram, inputs: Record<string, WebGLTexture | undefined>) {
+  const { gl } = state;
+  gl.useProgram(use);
+  Object.entries(inputs).forEach(([name, texture], unit) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture ?? null);
+    gl.uniform1i(gl.getUniformLocation(use, name), unit);
+  });
+  return (name: string) => gl.getUniformLocation(use, name);
+}
+
+function draw(state: State, to: Target | undefined) {
+  const { gl, surface } = state;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to?.framebuffer ?? null);
+  gl.viewport(0, 0, surface.width, surface.height);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function drawTriads(state: State, samples: WebGLTexture, layout: TriadGrid) {
+  const { gl } = state;
+  const at = pass(state, state.triad, { samples });
+  const forward = tubeHomography(layout.width);
+  gl.uniform2f(at("size"), layout.width, layout.height);
+  gl.uniform1f(at("cell"), layout.cell);
+  gl.uniform1f(at("pitch"), layout.pitch);
+  gl.uniform2i(at("grid"), layout.columns, layout.rows);
+  gl.uniform2i(at("sampleSize"), layout.sampleColumns, layout.sampleRows);
+  gl.uniformMatrix3fv(at("forwardTilt"), true, new Float32Array(forward));
+  gl.uniformMatrix3fv(at("inverseTilt"), true, new Float32Array(invertHomography(forward)));
+  draw(state, state.targets[0]);
+}
+
+function drawBlur(state: State, from: number, across: boolean, sigma: number) {
+  const { gl } = state;
+  const at = pass(state, state.blur, { image: state.targets[from]?.texture });
+  const spread = Math.max(sigma, 0.001);
+  gl.uniform2i(at("direction"), across ? 1 : 0, across ? 0 : 1);
+  gl.uniform1i(at("taps"), blurTaps(spread));
+  gl.uniform1f(at("sigma"), spread);
+  gl.uniform1f(at("contrast"), across ? GLOW_CONTRAST : 0);
+  draw(state, state.targets[from + 1]);
+}
+
+function drawComposite(state: State) {
+  const [base, , glow] = state.targets;
+  const at = pass(state, state.composite, { base: base?.texture, glow: glow?.texture });
+  state.gl.uniform1f(at("strength"), GLOW_ALPHA);
+  draw(state, undefined);
 }
 
 function renderGl(state: State, samples: Surface, layout: TriadGrid, sigma: number) {
   const { gl, surface } = state;
   const sizes = [layout.width, layout.height, layout.sampleColumns, layout.sampleRows];
   if (state.lost || gl.isContextLost() || !fitsLimits(state.limits, sizes)) return null;
-  surface.width = layout.width;
-  surface.height = layout.height;
-  const sampled = samplesFor(state, samples);
-  const [triads, across, glow] = targetsFor(state, layout.width, layout.height);
-  drawTriads(state, sampled, layout, triads);
-  drawBlur(
-    state,
-    { from: triads.texture, to: across, across: true, contrast: GLOW_CONTRAST },
-    layout,
-    sigma,
-  );
-  drawBlur(state, { from: across.texture, to: glow, across: false, contrast: 0 }, layout, sigma);
-  drawComposite(state, triads, glow, layout);
-  return gl.getError() === gl.NO_ERROR && !gl.isContextLost() ? surface : null;
+  const key = JSON.stringify([layout, sigma]);
+  if (state.shown?.samples === samples && state.shown.key === key) return surface;
+  state.shown = undefined;
+  resize(state, layout.width, layout.height);
+  drawTriads(state, sampleTexture(state, samples), layout);
+  drawBlur(state, 0, true, sigma);
+  drawBlur(state, 1, false, sigma);
+  drawComposite(state);
+  if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) return null;
+  state.shown = { samples, key };
+  return surface;
 }
 
 export function createTriadGl(createSurface: CreateSurface): TriadGl | null {
   const surface = createSurface(1, 1);
   const gl = contextGl(surface);
-  const compiled = gl ? programs(gl) : null;
-  if (!gl || !compiled) return null;
+  const triad = gl && program(gl, TRIAD_SHADER);
+  const blur = gl && program(gl, BLUR_SHADER);
+  const composite = gl && program(gl, COMPOSITE_SHADER);
+  if (!gl || !triad || !blur || !composite) return null;
   bindTriangle(gl);
-  const state: State = { gl, surface, programs: compiled, limits: readLimits(gl), lost: false };
+  const limits = readLimits(gl);
+  const state: State = { gl, surface, triad, blur, composite, limits, lost: false, targets: [] };
   surface.addEventListener("webglcontextlost", () => {
     state.lost = true;
   });

@@ -23,10 +23,6 @@ export type RendererDeps = {
   createGl?: () => TriadGl | null;
 };
 
-function failure(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 export function createRenderer(deps: RendererDeps) {
   const jobs = createJobTracker();
   const render = deps.render ?? renderTube;
@@ -35,10 +31,7 @@ export function createRenderer(deps: RendererDeps) {
   const grainFor = () => (grain ??= deps.grain());
   let canvas: Surface | undefined;
   let gl: TriadGl | null | undefined;
-  const glFor = () => {
-    gl ??= deps.createGl?.() ?? null;
-    return gl;
-  };
+  const glFor = () => (gl ??= deps.createGl?.() ?? null);
   let source: ImageBitmap | undefined;
 
   const draw = async (kind: JobKind, job: number, size: RenderSize, target: Surface) => {
@@ -86,6 +79,15 @@ export function createRenderer(deps: RendererDeps) {
     if (jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
   };
 
+  const warm = () => {
+    try {
+      grainFor().catch(() => undefined);
+      glFor();
+    } catch {
+      return;
+    }
+  };
+
   const clear = (job: number) => {
     jobs.reset(job);
     source?.close();
@@ -97,16 +99,17 @@ export function createRenderer(deps: RendererDeps) {
       await task();
     } catch (error) {
       if (!jobs.isCurrent(kind, job)) return;
-      deps.post(
-        error instanceof SizeError
-          ? { type: "failed", job, kind, message: failure(error), reason: "size" }
-          : { type: "failed", job, kind, message: failure(error) },
-      );
+      const message = error instanceof Error ? error.message : String(error);
+      const reason = error instanceof SizeError && { reason: "size" as const };
+      deps.post({ type: "failed", job, kind, message, ...reason });
     }
   };
 
   return (request: TubeRequest): Promise<void> => {
     switch (request.type) {
+      case "warm":
+        warm();
+        return Promise.resolve();
       case "attach":
         canvas = request.canvas;
         return Promise.resolve();

@@ -1,69 +1,32 @@
-type Matrix = readonly number[];
-
 export type Placement = { x: number; y: number; scale: number };
 
 export type Projector = (x: number, y: number, out: Placement) => void;
-
-type Tilt = { perspective: number; rotateX: number; rotateY: number; scale: number };
-
-const IDENTITY: Matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-
-function at(matrix: Matrix, row: number, column: number): number {
-  return matrix[row * 4 + column] ?? 0;
-}
-
-function multiply(left: Matrix, right: Matrix): Matrix {
-  return IDENTITY.map((_, index) => {
-    const row = Math.floor(index / 4);
-    const column = index % 4;
-    let sum = 0;
-    for (let step = 0; step < 4; step += 1) sum += at(left, row, step) * at(right, step, column);
-    return sum;
-  });
-}
 
 export function radians(degrees: number): number {
   return (degrees * Math.PI) / 180;
 }
 
-function perspective(distance: number): Matrix {
-  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / distance, 1];
-}
-
-function rotateX(degrees: number): Matrix {
-  const cos = Math.cos(radians(degrees));
-  const sin = Math.sin(radians(degrees));
-  return [1, 0, 0, 0, 0, cos, -sin, 0, 0, sin, cos, 0, 0, 0, 0, 1];
-}
-
-function rotateY(degrees: number): Matrix {
-  const cos = Math.cos(radians(degrees));
-  const sin = Math.sin(radians(degrees));
-  return [cos, 0, sin, 0, 0, 1, 0, 0, -sin, 0, cos, 0, 0, 0, 0, 1];
-}
-
-function scale(factor: number): Matrix {
-  return [factor, 0, 0, 0, 0, factor, 0, 0, 0, 0, factor, 0, 0, 0, 0, 1];
-}
-
-function tiltMatrix(tilt: Tilt): Matrix {
-  return [
-    perspective(tilt.perspective),
-    rotateX(tilt.rotateX),
-    rotateY(tilt.rotateY),
-    scale(tilt.scale),
-  ].reduce(multiply, IDENTITY);
-}
-
-function tubeMatrix(width: number): Matrix {
-  return tiltMatrix({ perspective: width * 1.5, rotateX: 1.5, rotateY: -4, scale: 1.06 });
-}
+const SCALE = 1.06;
+const COS_X = Math.cos(radians(1.5));
+const SIN_X = Math.sin(radians(1.5));
+const COS_Y = Math.cos(radians(-4));
+const SIN_Y = Math.sin(radians(-4));
 
 export type Homography = readonly number[];
 
 export function tubeHomography(width: number): Homography {
-  const matrix = tubeMatrix(width);
-  return [0, 1, 3].flatMap((row) => [0, 1, 3].map((column) => at(matrix, row, column)));
+  const depth = -1 / (width * 1.5);
+  return [
+    COS_Y * SCALE,
+    0,
+    0,
+    SIN_X * SIN_Y * SCALE,
+    COS_X * SCALE,
+    0,
+    depth * COS_X * -SIN_Y * SCALE,
+    depth * SIN_X * SCALE,
+    1,
+  ];
 }
 
 function cofactor(h: Homography, row: number, column: number): number {

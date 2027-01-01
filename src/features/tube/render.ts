@@ -1,9 +1,9 @@
 import type { TriadGl } from "@features/tube/gl";
-import type { CreateSurface, Surface } from "@features/tube/surface";
+import type { CreateSurface, Size, Surface } from "@features/tube/surface";
 
 import { applyEffects } from "@features/tube/effects";
 import { SOURCE_CELL } from "@features/tube/layout";
-import { context2d } from "@features/tube/surface";
+import { context2d, isOffscreen } from "@features/tube/surface";
 import { paintTriads } from "@features/tube/triads";
 
 export const COMPOSITION_SCALE = 3;
@@ -66,7 +66,7 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   if (!context) return false;
   context.imageSmoothingQuality = "high";
   context.drawImage(painted, 0, 0, input.width, input.height);
-  applyEffects(context, input, input.unit);
+  applyEffects(context, input, input.unit, input.readback && isOffscreen(target));
   return true;
 }
 
@@ -81,11 +81,7 @@ export function isLargeImage(naturalWidth: number, naturalHeight: number): boole
   return Math.max(naturalWidth, naturalHeight) > LARGE_SIDE;
 }
 
-export function displaySize(
-  naturalWidth: number,
-  naturalHeight: number,
-  available: { width: number; height: number },
-) {
+export function displaySize(naturalWidth: number, naturalHeight: number, available: Size) {
   const scale = Math.min(
     1,
     available.width / (naturalWidth * COMPOSITION_SCALE),

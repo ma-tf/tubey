@@ -1,17 +1,10 @@
-import type { TubeReply, TubeRequest } from "@features/tube/protocol";
+import type { TubeRequest } from "@features/tube/protocol";
 
 import { createTubeRenderer } from "@features/tube/renderer";
 import { offscreenSurface } from "@features/tube/surface";
 
-type WorkerScope = {
-  postMessage: (message: TubeReply) => void;
-  addEventListener: (type: "message", listener: (event: MessageEvent<TubeRequest>) => void) => void;
-};
+const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface);
 
-const scope = globalThis as unknown as WorkerScope;
-
-const handle = createTubeRenderer((reply) => scope.postMessage(reply), offscreenSurface);
-
-scope.addEventListener("message", (event) => {
+addEventListener("message", (event: MessageEvent<TubeRequest>) => {
   void handle(event.data);
 });

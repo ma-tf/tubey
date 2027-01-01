@@ -1,13 +1,23 @@
 // @vitest-environment happy-dom
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
 import { TubeGallery } from "@features/tube/gallery";
-import { RESOLUTIONS, type Resolution } from "@features/tube/render";
-import { TubeScreen, TubeUpload } from "@features/tube/tube";
+import { RESOLUTIONS } from "@features/tube/render";
+import { TubeScreen, TubeUpload, TubeWorkbench } from "@features/tube/tube";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+const sent = vi.hoisted(() => [] as { type: string }[]);
+
+vi.mock("@features/tube/transport", () => ({
+  createTransport: () => ({
+    send: (request: { type: string }) => sent.push(request),
+    attach: () => {},
+    dispose: () => {},
+  }),
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -29,31 +39,22 @@ function mount(onFile: (file: File) => void) {
   render(<TubeUpload onFile={onFile} />);
 }
 
-function screen(
-  saving: boolean,
-  rendering = false,
-  onSave: (format: string) => void = () => {},
-  large = false,
-  onResolutionChange: (resolution: Resolution) => void = () => {},
-  dimensions?: {
-    source: { width: number; height: number };
-    maxExport: { width: number; height: number };
-  },
-) {
+function screen(props: Partial<ComponentProps<typeof TubeScreen>> = {}) {
   render(
     <TubeScreen
       canvasRef={createRef()}
       originalUrl="blob:original"
-      rendering={rendering}
-      large={large}
-      source={dimensions?.source ?? null}
-      maxExport={dimensions?.maxExport ?? null}
-      saving={saving}
+      rendering={false}
+      large={false}
+      source={null}
+      maxExport={null}
+      saving={false}
       formats={["image/png", "image/webp"]}
       resolution={RESOLUTIONS[0]}
-      onResolutionChange={onResolutionChange}
-      onSave={onSave}
+      onResolutionChange={() => {}}
+      onSave={() => {}}
       onClear={() => {}}
+      {...props}
     />,
   );
   return Array.from(container.querySelectorAll("button"), (button) => button.textContent);
@@ -139,6 +140,78 @@ describe("TubeUpload", () => {
   });
 });
 
+describe("TubeWorkbench", () => {
+  const fire = (selector: string, event: Event) =>
+    act(() => {
+      container.querySelector(selector)?.dispatchEvent(event);
+    });
+  const dragEnter = (types: string[]) => {
+    const event = new Event("dragenter");
+    Object.defineProperty(event, "dataTransfer", { value: { types } });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+  };
+  const workbench = () => {
+    sent.length = 0;
+    render(<TubeWorkbench />);
+  };
+
+  it("sends nothing when it mounts", () => {
+    workbench();
+
+    expect(sent).toEqual([]);
+  });
+
+  it.each(["pointerover", "focusin"])(
+    "does not warm the renderer on %s over an example",
+    (type) => {
+      workbench();
+
+      fire("[data-slot=dialog-trigger]", new Event(type, { bubbles: true }));
+
+      expect(sent).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["the pointer entering the drop zone", "[data-slot=empty]", "pointerover"],
+    ["focus on the upload button", "[data-slot=empty] button", "focusin"],
+    ["a click that opens the file picker", "[data-slot=empty]", "click"],
+  ])("warms the renderer once on %s", (_name, selector, type) => {
+    workbench();
+
+    fire(selector, new Event(type, { bubbles: true }));
+    fire(selector, new Event(type, { bubbles: true }));
+
+    expect(sent).toEqual([{ type: "warm" }]);
+  });
+
+  it("warms the renderer once when files are dragged into the window", () => {
+    workbench();
+
+    dragEnter(["text/plain"]);
+    expect(sent).toEqual([]);
+    dragEnter(["Files"]);
+    dragEnter(["Files"]);
+    fire("[data-slot=empty]", new Event("pointerover", { bubbles: true }));
+
+    expect(sent).toEqual([{ type: "warm" }]);
+  });
+
+  it("warms the renderer before the file picker opens", () => {
+    workbench();
+    const input = container.querySelector("input");
+    if (!input) throw new Error("expected a file input");
+    const seen: number[] = [];
+    vi.spyOn(input, "click").mockImplementation(() => void seen.push(sent.length));
+
+    fire("[data-slot=empty]", new Event("click", { bubbles: true }));
+
+    expect(seen).toEqual([1]);
+  });
+});
+
 describe("TubeGallery", () => {
   it("shows described example images", () => {
     render(<TubeGallery />);
@@ -198,16 +271,16 @@ describe("TubeGallery", () => {
 
 describe("TubeScreen", () => {
   it("draws into a single canvas", () => {
-    screen(false);
+    screen();
 
     expect(container.querySelectorAll("canvas")).toHaveLength(1);
   });
 
   it("warns under the preview only for a large image", () => {
-    screen(false);
+    screen();
     expect(container.querySelector("[role=status]")).toBeNull();
 
-    screen(false, false, () => {}, true);
+    screen({ large: true });
     const warning = container.querySelector("[role=status]");
     expect(warning?.textContent).toContain("large image");
     expect(warning?.previousElementSibling?.querySelector("canvas")).not.toBeNull();
@@ -215,7 +288,7 @@ describe("TubeScreen", () => {
 
   it("offers three output resolutions and reports the chosen one", () => {
     const onResolutionChange = vi.fn();
-    screen(false, false, () => {}, false, onResolutionChange);
+    screen({ onResolutionChange });
     act(() => {
       container.querySelector("button")?.click();
     });
@@ -232,17 +305,7 @@ describe("TubeScreen", () => {
   });
 
   it("lists the maximum output and each resolution size", () => {
-    screen(
-      false,
-      false,
-      () => {},
-      false,
-      () => {},
-      {
-        source: { width: 4096, height: 3026 },
-        maxExport: { width: 4096, height: 3026 },
-      },
-    );
+    screen({ source: { width: 4096, height: 3026 }, maxExport: { width: 4096, height: 3026 } });
 
     expect(container.textContent).toContain("Maximum output: 4096 × 3026 px");
 
@@ -260,17 +323,7 @@ describe("TubeScreen", () => {
   });
 
   it("enables every resolution when the device allows them", () => {
-    screen(
-      false,
-      false,
-      () => {},
-      false,
-      () => {},
-      {
-        source: { width: 4096, height: 3026 },
-        maxExport: { width: 12288, height: 9078 },
-      },
-    );
+    screen({ source: { width: 4096, height: 3026 }, maxExport: { width: 12288, height: 9078 } });
 
     expect(container.textContent).toContain("Maximum output: 12288 × 9078 px");
     act(() => {
@@ -282,7 +335,7 @@ describe("TubeScreen", () => {
   });
 
   it("compares the original with the processed canvas", () => {
-    screen(false);
+    screen();
 
     expect(container.querySelector("img")?.getAttribute("src")).toBe("blob:original");
     expect(
@@ -291,7 +344,7 @@ describe("TubeScreen", () => {
   });
 
   it("keeps dragging the slider after the pointer leaves the image", () => {
-    screen(false);
+    screen();
     const slider = container.querySelector("[role=slider]");
     const area = slider?.parentElement;
     if (!area) throw new Error("expected the comparison");
@@ -319,7 +372,7 @@ describe("TubeScreen", () => {
   });
 
   it("moves the comparison slider from the keyboard", () => {
-    screen(false);
+    screen();
     const slider = container.querySelector("[role=slider]");
     const press = (key: string) =>
       act(() => {
@@ -339,12 +392,12 @@ describe("TubeScreen", () => {
   });
 
   it("offers Save as and Clear", () => {
-    expect(screen(false)).toEqual(["Original (3×)", "Save as", "Clear"]);
+    expect(screen()).toEqual(["Original (3×)", "Save as", "Clear"]);
   });
 
   it("lists every format, disables the unsupported ones and saves the chosen one", () => {
     const onSave = vi.fn();
-    screen(false, false, onSave);
+    screen({ onSave });
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
@@ -365,13 +418,13 @@ describe("TubeScreen", () => {
   });
 
   it("marks the screen busy while it renders", () => {
-    screen(false, true);
+    screen({ rendering: true });
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("true");
-    screen(false, false);
+    screen();
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("false");
   });
 
   it("labels the save button while saving", () => {
-    expect(screen(true)).toEqual(["Original (3×)", "Saving…", "Clear"]);
+    expect(screen({ saving: true })).toEqual(["Original (3×)", "Saving…", "Clear"]);
   });
 });

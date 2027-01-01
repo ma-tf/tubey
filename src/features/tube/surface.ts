@@ -2,16 +2,16 @@ export type Surface = HTMLCanvasElement | OffscreenCanvas;
 
 export type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
+export type Size = { width: number; height: number };
+
 export type CreateSurface = (width: number, height: number) => Surface;
 
-function isOffscreen(surface: Surface): surface is OffscreenCanvas {
+export function isOffscreen(surface: Surface): surface is OffscreenCanvas {
   return "convertToBlob" in surface;
 }
 
 export function context2d(surface: Surface, readback = false): Canvas2D | null {
-  const options: CanvasRenderingContext2DSettings = { willReadFrequently: readback };
-  if (isOffscreen(surface)) return surface.getContext("2d", options);
-  return surface.getContext("2d", options);
+  return (surface as OffscreenCanvas).getContext("2d", { willReadFrequently: readback });
 }
 
 const GL_OPTIONS: WebGLContextAttributes = {
@@ -24,8 +24,7 @@ const GL_OPTIONS: WebGLContextAttributes = {
 };
 
 export function contextGl(surface: Surface): WebGL2RenderingContext | null {
-  if (isOffscreen(surface)) return surface.getContext("webgl2", GL_OPTIONS);
-  return surface.getContext("webgl2", GL_OPTIONS);
+  return (surface as OffscreenCanvas).getContext("webgl2", GL_OPTIONS);
 }
 
 export const offscreenSurface: CreateSurface = (width, height) =>

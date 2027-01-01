@@ -5,6 +5,7 @@ import type { Surface } from "@features/tube/surface";
 export type RenderSize = { width: number; height: number; unit: number };
 
 export type TubeRequest =
+  | { type: "warm" }
   | { type: "attach"; canvas: Surface }
   | { type: "load"; job: number; file: Blob }
   | { type: "render"; job: number; size: RenderSize }

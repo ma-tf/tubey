@@ -1,7 +1,6 @@
 import type { TriadGl } from "@features/tube/gl";
 import type { TriadGrid } from "@features/tube/layout";
-import type { Placement, Projector } from "@features/tube/project";
-import type { Canvas2D, CreateSurface, Surface } from "@features/tube/surface";
+import type { Canvas2D, CreateSurface, Size, Surface } from "@features/tube/surface";
 
 import grainUrl from "@assets/grain.avif";
 import { glowBlur, glowPass } from "@features/tube/glow";
@@ -11,94 +10,7 @@ import { context2d, nextTask } from "@features/tube/surface";
 
 export const GRAIN_SRC = new URL(grainUrl, import.meta.url).href;
 
-type Pixels = ArrayLike<number>;
-
-type Channels = { red: number; green: number; blue: number };
-
-type Painter = {
-  context: Canvas2D;
-  placement: Placement;
-  project: Projector;
-};
-
-function triadChannels(input: Pixels, x: number, y: number, grid: TriadGrid): Channels {
-  const spread = grid.cell * 0.29;
-  const red = input[sampleIndex(x - spread, y - spread, grid)] ?? 0;
-  const green = input[sampleIndex(x + spread, y - spread, grid) + 1] ?? 0;
-  const blue = input[sampleIndex(x, y + spread, grid) + 2] ?? 0;
-  const luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  return { red: tone(red, luma), green: tone(green, luma), blue: tone(blue, luma) };
-}
-
-export function grainRect(columns: number, rows: number, grain: { width: number; height: number }) {
-  const factor = Math.max(1, columns / grain.width, rows / grain.height);
-  const width = grain.width * factor;
-  const height = grain.height * factor;
-  return { x: (columns - width) / 2, y: (rows - height) / 2, width, height };
-}
-
-function emitDot(painter: Painter, x: number, y: number, radius: number, colour: string) {
-  const { context, placement, project } = painter;
-  project(x, y, placement);
-  context.fillStyle = colour;
-  context.beginPath();
-  context.arc(placement.x, placement.y, radius * placement.scale, 0, Math.PI * 2);
-  context.fill();
-}
-
-function emitTriad(painter: Painter, x: number, y: number, cell: number, channels: Channels) {
-  const spread = cell * 0.29;
-  const radius = cell * 0.28;
-  const { red, green, blue } = channels;
-  painter.context.globalAlpha = 0.5;
-  emitDot(painter, x, y, cell * 0.5, `rgb(${red} ${green} ${blue})`);
-  painter.context.globalAlpha = 1;
-  emitDot(painter, x - spread, y - spread, radius, `rgb(${red} 0 0)`);
-  emitDot(painter, x + spread, y - spread, radius, `rgb(0 ${green} 0)`);
-  emitDot(painter, x, y + spread, radius, `rgb(0 0 ${blue})`);
-}
-
-type CachedSamples = { grain: ImageBitmap | undefined; key: string; samples: Surface };
-
-const sampleCache = new WeakMap<object, CachedSamples>();
-
-function drawSamples(
-  source: CanvasImageSource,
-  grain: ImageBitmap | undefined,
-  grid: TriadGrid,
-  createSurface: CreateSurface,
-): Surface | null {
-  const key = `${grid.sampleColumns}x${grid.sampleRows}`;
-  const cached = sampleCache.get(source);
-  if (cached?.key === key && cached.grain === grain) return cached.samples;
-  const samples = paintSamples(source, grain, grid, createSurface);
-  if (samples) sampleCache.set(source, { grain, key, samples });
-  return samples;
-}
-
-function paintSamples(
-  source: CanvasImageSource,
-  grain: ImageBitmap | undefined,
-  grid: TriadGrid,
-  createSurface: CreateSurface,
-): Surface | null {
-  const scratch = createSurface(grid.sampleColumns, grid.sampleRows);
-  const context = context2d(scratch, true);
-  if (!context) return null;
-  context.drawImage(source, 0, 0, grid.sampleColumns, grid.sampleRows);
-  if (grain) {
-    const rect = grainRect(grid.sampleColumns, grid.sampleRows, grain);
-    context.globalCompositeOperation = "screen";
-    context.drawImage(grain, rect.x, rect.y, rect.width, rect.height);
-    context.globalCompositeOperation = "source-over";
-  }
-  return scratch;
-}
-
-function samplePixels(samples: Surface, grid: TriadGrid): Pixels {
-  const context = context2d(samples, true);
-  return context ? context.getImageData(0, 0, grid.sampleColumns, grid.sampleRows).data : [];
-}
+const SLICE_MS = 40;
 
 export type TriadOptions = {
   source: CanvasImageSource;
@@ -112,78 +24,124 @@ export type TriadOptions = {
   gl?: TriadGl | null | undefined;
 };
 
-const SLICE_MS = 40;
+type Dot = (x: number, y: number, radius: number, colour: string) => void;
 
-function paintRow(painter: Painter, input: Pixels, grid: TriadGrid, row: number) {
-  for (let column = 0; column < grid.columns; column += 1) {
-    const centre = triadCentre(row, column, grid.cell);
-    emitTriad(
-      painter,
-      centre.x,
-      centre.y,
-      grid.cell,
-      triadChannels(input, centre.x, centre.y, grid),
-    );
-  }
+export function grainRect(columns: number, rows: number, grain: Size) {
+  const factor = Math.max(1, columns / grain.width, rows / grain.height);
+  const width = grain.width * factor;
+  const height = grain.height * factor;
+  return { x: (columns - width) / 2, y: (rows - height) / 2, width, height };
 }
 
-function paintSlice(painter: Painter, input: Pixels, grid: TriadGrid, start: number) {
-  const sliceStart = performance.now();
-  for (let row = start; row < grid.rows; row += 1) {
-    paintRow(painter, input, grid, row);
-    if (performance.now() - sliceStart >= SLICE_MS) return { next: row + 1, sliced: true };
+const sampleCache = new WeakMap<
+  object,
+  { grain: ImageBitmap | undefined; key: string; samples: Surface }
+>();
+
+function drawSamples({ source, grain, createSurface }: TriadOptions, grid: TriadGrid) {
+  const { sampleColumns, sampleRows } = grid;
+  const key = `${sampleColumns}x${sampleRows}`;
+  const cached = sampleCache.get(source);
+  if (cached?.key === key && cached.grain === grain) return cached.samples;
+  const samples = createSurface(sampleColumns, sampleRows);
+  const context = context2d(samples, true);
+  if (!context) return null;
+  context.drawImage(source, 0, 0, sampleColumns, sampleRows);
+  if (grain) {
+    const rect = grainRect(sampleColumns, sampleRows, grain);
+    context.globalCompositeOperation = "screen";
+    context.drawImage(grain, rect.x, rect.y, rect.width, rect.height);
   }
-  return { next: grid.rows, sliced: false };
+  sampleCache.set(source, { grain, key, samples });
+  return samples;
 }
 
-async function paintRows(
-  painter: Painter,
-  input: Pixels,
+function dotPainter(context: Canvas2D, grid: TriadGrid): Dot {
+  const project = tubeProjector(grid.width, grid.height);
+  const placement = { x: 0, y: 0, scale: 1 };
+  return (x, y, radius, colour) => {
+    project(x, y, placement);
+    context.fillStyle = colour;
+    context.beginPath();
+    context.arc(placement.x, placement.y, radius * placement.scale, 0, Math.PI * 2);
+    context.fill();
+  };
+}
+
+function paintRow(
+  context: Canvas2D,
+  dot: Dot,
+  input: ArrayLike<number>,
   grid: TriadGrid,
-  isStale: () => boolean,
-  start = 0,
-): Promise<boolean> {
-  const slice = paintSlice(painter, input, grid, start);
-  if (!slice.sliced) return true;
-  await nextTask();
-  if (isStale()) return false;
-  return paintRows(painter, input, grid, isStale, slice.next);
+  row: number,
+) {
+  const { cell } = grid;
+  const spread = cell * 0.29;
+  const radius = cell * 0.28;
+  for (let column = 0; column < grid.columns; column += 1) {
+    const { x, y } = triadCentre(row, column, cell);
+    const redIn = input[sampleIndex(x - spread, y - spread, grid)] ?? 0;
+    const greenIn = input[sampleIndex(x + spread, y - spread, grid) + 1] ?? 0;
+    const blueIn = input[sampleIndex(x, y + spread, grid) + 2] ?? 0;
+    const luma = 0.2126 * redIn + 0.7152 * greenIn + 0.0722 * blueIn;
+    const red = tone(redIn, luma);
+    const green = tone(greenIn, luma);
+    const blue = tone(blueIn, luma);
+    if (red === 0 && green === 0 && blue === 0) continue;
+    context.globalAlpha = 0.5;
+    dot(x, y, cell * 0.5, `rgb(${red} ${green} ${blue})`);
+    context.globalAlpha = 1;
+    if (red !== 0) dot(x - spread, y - spread, radius, `rgb(${red} 0 0)`);
+    if (green !== 0) dot(x + spread, y - spread, radius, `rgb(0 ${green} 0)`);
+    if (blue !== 0) dot(x, y + spread, radius, `rgb(0 0 ${blue})`);
+  }
 }
 
 async function paintCanvas(
   target: Surface,
-  input: Pixels,
+  samples: Surface,
   grid: TriadGrid,
   options: TriadOptions,
 ): Promise<Surface | null> {
-  target.width = grid.width;
-  target.height = grid.height;
+  const { sampleColumns, sampleRows, width, height } = grid;
+  const input = context2d(samples, true)?.getImageData(0, 0, sampleColumns, sampleRows).data ?? [];
+  target.width = width;
+  target.height = height;
   const context = context2d(target, options.readback);
   if (!context) return null;
   context.fillStyle = "#000";
-  context.fillRect(0, 0, grid.width, grid.height);
+  context.fillRect(0, 0, width, height);
   context.globalCompositeOperation = "lighter";
-  const painter = {
-    context,
-    placement: { x: 0, y: 0, scale: 1 },
-    project: tubeProjector(grid.width, grid.height),
-  };
-  const painted = await paintRows(painter, input, grid, options.isStale);
+  const dot = dotPainter(context, grid);
+  let sliceStart = performance.now();
+  for (let row = 0; row < grid.rows; row += 1) {
+    paintRow(context, dot, input, grid, row);
+    if (performance.now() - sliceStart < SLICE_MS) continue;
+    await nextTask();
+    if (options.isStale()) return null;
+    sliceStart = performance.now();
+  }
   context.globalCompositeOperation = "source-over";
-  if (!painted) return null;
   await nextTask();
   if (options.isStale()) return null;
   glowPass(target, options.pixelScale, options.createSurface, options.readback);
   return target;
 }
 
+const litCache = new WeakMap<Surface, { key: string; lit: Surface }>();
+
 export async function paintTriads(target: Surface, options: TriadOptions): Promise<Surface | null> {
   const grid = triadGrid(options.width, options.height, options.pixelScale);
-  const samples = drawSamples(options.source, options.grain, grid, options.createSurface);
+  const samples = drawSamples(options, grid);
   if (!samples) return null;
   await nextTask();
   if (options.isStale()) return null;
   const lit = options.gl?.render(samples, grid, glowBlur(options.pixelScale));
   if (lit) return options.isStale() ? null : lit;
-  return paintCanvas(target, samplePixels(samples, grid), grid, options);
+  const key = JSON.stringify(grid);
+  const kept = options.readback ? undefined : litCache.get(samples);
+  if (kept?.key === key) return kept.lit;
+  const painted = await paintCanvas(target, samples, grid, options);
+  if (painted && !options.readback) litCache.set(samples, { key, lit: painted });
+  return painted;
 }

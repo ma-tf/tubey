@@ -1,8 +1,6 @@
-import type { Canvas2D } from "@features/tube/surface";
+import type { Canvas2D, Size as Box } from "@features/tube/surface";
 
 import { radians as toRadians } from "@features/tube/project";
-
-export type Box = { width: number; height: number };
 
 type Stop = readonly [offset: number, colour: string];
 
@@ -43,7 +41,6 @@ function fillRadial(context: Canvas2D, box: Box, ellipse: Ellipse, stops: readon
   const squash = (ellipse.ry * box.height) / radiusX;
   const gradient = context.createRadialGradient(0, 0, 0, 0, 0, radiusX);
   addStops(gradient, stops);
-  context.save();
   context.translate(ellipse.cx * box.width, ellipse.cy * box.height);
   context.scale(1, squash);
   context.fillStyle = gradient;
@@ -53,31 +50,66 @@ function fillRadial(context: Canvas2D, box: Box, ellipse: Ellipse, stops: readon
     box.width,
     box.height / squash,
   );
-  context.restore();
 }
 
 function clipCorners(context: Canvas2D, box: Box, radius: number) {
-  context.save();
   context.globalCompositeOperation = "destination-in";
   context.fillStyle = "#000";
   context.beginPath();
   context.roundRect(0, 0, box.width, box.height, radius);
   context.fill();
+}
+
+type Area = readonly [left: number, top: number, right: number, bottom: number];
+
+const MARGIN = 2;
+
+function corners(box: Box, width: number, height: number): Area[] {
+  return [
+    [0, 0, width, height],
+    [box.width - width, 0, box.width, height],
+    [0, box.height - height, width, box.height],
+    [box.width - width, box.height - height, box.width, box.height],
+  ];
+}
+
+function within(context: Canvas2D, areas: readonly Area[] | false, paint: () => void) {
+  context.save();
+  if (areas) {
+    context.beginPath();
+    for (const [left, top, right, bottom] of areas) {
+      const x = Math.floor(left) - MARGIN;
+      const y = Math.floor(top) - MARGIN;
+      context.rect(x, y, Math.ceil(right) + MARGIN - x, Math.ceil(bottom) + MARGIN - y);
+    }
+    context.clip();
+  }
+  paint();
   context.restore();
 }
 
-export function applyEffects(context: Canvas2D, box: Box, unit: number) {
-  fillLinear(context, box, 112, [
-    [0, "rgb(255 255 255 / 0.09)"],
-    [0.34, CLEAR_WHITE],
-  ]);
-  fillRadial(context, box, { rx: 0.6, ry: 0.4, cx: 0.22, cy: 0.08 }, [
-    [0, "rgb(255 255 255 / 0.06)"],
-    [0.7, CLEAR_WHITE],
-  ]);
-  fillRadial(context, box, { rx: 1.18, ry: 1.08, cx: 0.5, cy: 0.5 }, [
-    [0.52, CLEAR_BLACK],
-    [1, "rgb(0 0 0 / 0.5)"],
-  ]);
-  clipCorners(context, box, CORNER_RADIUS * unit);
+export function applyEffects(context: Canvas2D, box: Box, unit: number, software = false) {
+  const { width, height } = box;
+  within(context, software && [[0, 0, 0.34 * width + 0.138 * height, height]], () =>
+    fillLinear(context, box, 112, [
+      [0, "rgb(255 255 255 / 0.09)"],
+      [0.34, CLEAR_WHITE],
+    ]),
+  );
+  within(context, software && [[0, 0, 0.64 * width, 0.36 * height]], () =>
+    fillRadial(context, box, { rx: 0.6, ry: 0.4, cx: 0.22, cy: 0.08 }, [
+      [0, "rgb(255 255 255 / 0.06)"],
+      [0.7, CLEAR_WHITE],
+    ]),
+  );
+  within(context, software && corners(box, 0.221 * width, 0.175 * height), () =>
+    fillRadial(context, box, { rx: 1.18, ry: 1.08, cx: 0.5, cy: 0.5 }, [
+      [0.52, CLEAR_BLACK],
+      [1, "rgb(0 0 0 / 0.5)"],
+    ]),
+  );
+  const radius = CORNER_RADIUS * unit;
+  within(context, software && corners(box, radius, radius), () =>
+    clipCorners(context, box, radius),
+  );
 }
