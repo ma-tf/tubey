@@ -177,6 +177,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const transportRef = useRef<Transport | null>(null);
   const warmedRef = useRef<Transport | null>(null);
   const requestedKeyRef = useRef<string | null>(null);
+  const requestedTimeRef = useRef<number | undefined>(undefined);
+  const shownTimeRef = useRef<number | undefined>(undefined);
   const kindRef = useRef<SourceKind>("still");
   const exportRef = useRef<{ first?: FramesDone } | null>(null);
   const [source, setSource] = useState<LoadedSource | null>(null);
@@ -210,6 +212,14 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
 
   useEffect(() => {
     const settleRender = () => setRenderedKey(requestedKeyRef.current);
+    const showShownTime = () => {
+      const asked = requestedTimeRef.current;
+      const time = shownTimeRef.current;
+      if (time === undefined) return;
+      setSource((current) =>
+        current?.kind === "video" && current.time === asked ? { ...current, time } : current,
+      );
+    };
     const transport = createTransport(
       (reply) => {
         if (reply.type === "probed") {
@@ -229,8 +239,10 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
         if (reply.type === "loaded") {
           const { type: _type, ...loaded } = reply;
           kindRef.current = loaded.kind;
+          shownTimeRef.current = loaded.kind === "video" ? loaded.time : undefined;
           setSource(loaded);
         } else if (reply.type === "rendered") {
+          shownTimeRef.current = requestedTimeRef.current;
           settleRender();
         } else if (reply.type === "progress") {
           const timed = exportRef.current;
@@ -250,8 +262,10 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           downloadBlob(reply.blob, name, video ? "held" : "brief", reply.file);
         } else {
           const video = reply.kind === "export" && exportRef.current !== null;
-          if (reply.kind === "screen") settleRender();
-          else endSave();
+          if (reply.kind === "screen") {
+            settleRender();
+            showShownTime();
+          } else endSave();
           const frame = kindRef.current === "video";
           if (reply.reason === "size" && reply.kind === "export" && frame)
             setError(video ? "video-size" : "frame-size");
@@ -292,6 +306,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
     warm,
     transportRef,
     requestedKeyRef,
+    requestedTimeRef,
     renderedKey,
     probed,
     source,
@@ -308,10 +323,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   };
 }
 
-function useScreenSync(
-  jobs: Jobs,
-  { source, transportRef, requestedKeyRef, renderedKey }: ReturnType<typeof useRenderer>,
-) {
+function useScreenSync(jobs: Jobs, renderer: ReturnType<typeof useRenderer>) {
+  const { source, transportRef, requestedKeyRef, requestedTimeRef, renderedKey } = renderer;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const untreatedRef = useRef<HTMLCanvasElement>(null);
   const attachedRef = useRef<HTMLCanvasElement | null>(null);
@@ -335,13 +348,24 @@ function useScreenSync(
     displayWidthRef.current = size.width / size.unit;
     sentLayoutRef.current = layoutKey;
     requestedKeyRef.current = renderKey;
+    requestedTimeRef.current = time;
     transport.send({
       type: "render",
       job: jobs.next("screen"),
       size,
       ...(time !== undefined && { time }),
     });
-  }, [source, time, layoutKey, renderKey, renderedKey, jobs, transportRef, requestedKeyRef]);
+  }, [
+    source,
+    time,
+    layoutKey,
+    renderKey,
+    renderedKey,
+    jobs,
+    transportRef,
+    requestedKeyRef,
+    requestedTimeRef,
+  ]);
 
   return { canvasRef, untreatedRef, displayWidthRef, renderKey };
 }

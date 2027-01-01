@@ -856,6 +856,29 @@ describe("TubeWorkbench", () => {
     expect(saveFrame()).toHaveLength(1);
   });
 
+  it("puts the scrubber back on the Frame on the Screen when a scrubbed Frame cannot be shown", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(12.5);
+    reply({ type: "failed", job: renders().at(-1)?.job, kind: "screen", message: "no" });
+
+    expect(scrubber()?.value).toBe("2");
+    expect(alert()).toBe("That file couldn’t be shown. Try another image or video.");
+  });
+
+  it("keeps a newer scrubber position when an older scrubbed Frame cannot be shown", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(5);
+    scrubTo(7);
+    reply({ type: "failed", job: renders().at(-1)?.job, kind: "screen", message: "no" });
+
+    expect(scrubber()?.value).toBe("7");
+    expect(renders().at(-1)).toMatchObject({ time: 7 });
+  });
+
   it.each([
     ["unsupported here", "unsupported", "This browser can’t open videos. Images still work."],
     [
