@@ -524,6 +524,24 @@ describe("TubeWorkbench", () => {
     expect(container.textContent).not.toContain("This browser can’t save videos.");
   });
 
+  it("moves a Video to the largest size the encoder accepts when it rejects 1×", () => {
+    openVideo();
+
+    answer((size) => size.width <= 20);
+
+    expect(trigger()?.textContent).toBe("Compact (0.5×)");
+    expect(saveVideo()).toMatchObject({ size: { width: 20, height: 16 } });
+  });
+
+  it("stays at 1× when the encoder rejects every size", () => {
+    openVideo();
+
+    answer(() => false);
+
+    expect(trigger()?.textContent).toBe("Downsampled (1×)");
+    expect(videoItem()?.textContent).toBe("Save video (too large)");
+  });
+
   it("withholds Save video until the encoder has answered", () => {
     openVideo();
 

@@ -99,6 +99,16 @@ export function maxVideoExport(choices: readonly VideoChoice[]): FrameSize | nul
   return choices.find((choice) => choice.available)?.size ?? null;
 }
 
+export function acceptedResolution(
+  choices: readonly VideoChoice[],
+  wanted: Resolution,
+): Resolution {
+  const at = choices.findIndex((choice) => choice.id === wanted.id);
+  if (choices[at]?.available !== false) return wanted;
+  const smaller = choices.slice(at + 1).find((choice) => choice.available);
+  return RESOLUTIONS.find((option) => option.id === smaller?.id) ?? wanted;
+}
+
 export function rememberFormats(
   canEncode: (codec: VideoCodecName, size: FrameSize, bitrate: number) => Promise<boolean>,
 ) {

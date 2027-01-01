@@ -27,7 +27,12 @@ import {
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
-import { timeRemaining, videoChoices, videoFormatFor } from "@features/tube/video-export";
+import {
+  acceptedResolution,
+  timeRemaining,
+  videoChoices,
+  videoFormatFor,
+} from "@features/tube/video-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
@@ -373,7 +378,8 @@ function useExportOptions(source: LoadedSource | null) {
     if (fitting) setResolution(fitting);
   }, [source, maxExport, resolution, setResolution]);
 
-  return { formats, maxExport, resolution, setResolution };
+  const chosen = videoJob === null || videoChoice.job === videoJob;
+  return { formats, maxExport, resolution, chosen, setResolution };
 }
 
 function useVideoChoices(
@@ -412,8 +418,13 @@ export function useTube() {
   const { exporting, beginExport, endSave, probed } = renderer;
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
-  const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
+  const options = useExportOptions(source);
+  const { formats, maxExport, setResolution } = options;
   const choices = useVideoChoices(source, maxExport, renderer);
+  const resolution =
+    choices && !options.chosen
+      ? acceptedResolution(choices, options.resolution)
+      : options.resolution;
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
   const saveVideo = () => {
     const choice = choices?.find(({ id }) => id === resolution.id);
