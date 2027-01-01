@@ -1,7 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
-import type { SourceInfo } from "@features/tube/source";
+import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
@@ -134,6 +134,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const transportRef = useRef<Transport | null>(null);
   const warmedRef = useRef<Transport | null>(null);
   const requestedKeyRef = useRef<string | null>(null);
+  const kindRef = useRef<SourceKind>("still");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
@@ -146,13 +147,15 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
         if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
         if (reply.type === "loaded") {
           const { type: _type, ...loaded } = reply;
+          kindRef.current = loaded.kind;
           setSource(loaded);
         } else if (reply.type === "rendered") {
           settleRender();
         } else if (reply.type === "exported") {
           setSaving(false);
           const { extension } = formatFor(reply.blob.type);
-          downloadBlob(reply.blob, `${fileNameRef.current}-tube.${extension}`);
+          const suffix = kindRef.current === "video" ? "-frame-tube" : "-tube";
+          downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`);
         } else {
           if (reply.kind === "screen") settleRender();
           else setSaving(false);
