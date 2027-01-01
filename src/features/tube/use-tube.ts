@@ -203,25 +203,37 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
 
 function useScreenSync(
   jobs: Jobs,
-  { source, transportRef, requestedKeyRef }: ReturnType<typeof useRenderer>,
+  { source, transportRef, requestedKeyRef, renderedKey }: ReturnType<typeof useRenderer>,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const attachedRef = useRef<HTMLCanvasElement | null>(null);
   const displayWidthRef = useRef(1);
   const tick = useResizeTick();
-  const renderKey = source ? `${source.job}:${tick}` : null;
+  const sentLayoutRef = useRef<string | null>(null);
+  const time = source?.kind === "video" ? source.time : undefined;
+  const layoutKey = source ? `${source.job}:${tick}` : null;
+  const renderKey = layoutKey === null ? null : `${layoutKey}:${time ?? ""}`;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const transport = transportRef.current;
     if (!source || !canvas || !transport) return;
+    const awaited = requestedKeyRef.current;
+    if (awaited === renderKey) return;
+    if (sentLayoutRef.current === layoutKey && awaited !== renderedKey) return;
     if (attachedRef.current !== canvas) transport.attach(canvas);
     attachedRef.current = canvas;
     const size = fitCanvas(canvas, source);
     displayWidthRef.current = size.width / size.unit;
+    sentLayoutRef.current = layoutKey;
     requestedKeyRef.current = renderKey;
-    transport.send({ type: "render", job: jobs.next("screen"), size });
-  }, [source, renderKey, jobs, transportRef, requestedKeyRef]);
+    transport.send({
+      type: "render",
+      job: jobs.next("screen"),
+      size,
+      ...(time !== undefined && { time }),
+    });
+  }, [source, time, layoutKey, renderKey, renderedKey, jobs, transportRef, requestedKeyRef]);
 
   return { canvasRef, displayWidthRef, renderKey };
 }
@@ -271,6 +283,7 @@ export function useTube() {
     rendering: renderKey !== null && renderKey !== renderer.renderedKey,
     large: source !== null && isLargeImage(source.width, source.height),
     source,
+    position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     saving,
     formats,
@@ -283,6 +296,10 @@ export function useTube() {
       setFile(next);
       setError(null);
       send({ type: "load", job: jobs.next("reset"), file: next });
+    },
+    onSeek: (time: number) => {
+      setError(null);
+      setSource((current) => (current?.kind === "video" ? { ...current, time } : current));
     },
     onClear: () => {
       send({ type: "clear", job: jobs.next("reset") });

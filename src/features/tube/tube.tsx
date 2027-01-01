@@ -94,17 +94,26 @@ export function TubeUpload({
   );
 }
 
+const SCRUB_STEP = 0.05;
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 export function TubeScreen({
   canvasRef,
   originalUrl,
   rendering,
   large,
   source,
+  position,
   maxExport,
   saving,
   formats,
   resolution,
   onResolutionChange,
+  onSeek,
   onSave,
   onClear,
 }: {
@@ -113,11 +122,13 @@ export function TubeScreen({
   rendering: boolean;
   large: boolean;
   source: ExportSize | null;
+  position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
   saving: boolean;
   formats: readonly ImageType[];
   resolution: Resolution;
   onResolutionChange: (resolution: Resolution) => void;
+  onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
   onClear: () => void;
 }) {
@@ -136,6 +147,27 @@ export function TubeScreen({
             {originalUrl && <ImageComparisonSlider label="Share of the original image shown" />}
           </ImageComparison>
         </div>
+        {position && (
+          <div
+            data-slot="tube-scrubber"
+            className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
+          >
+            <input
+              type="range"
+              className="min-w-0 flex-1 accent-primary"
+              min={0}
+              max={position.duration}
+              step={SCRUB_STEP}
+              value={position.time}
+              aria-label="Position in the video"
+              aria-valuetext={`${clock(position.time)} of ${clock(position.duration)}`}
+              onChange={(event) => onSeek(Number(event.target.value))}
+            />
+            <span>
+              {clock(position.time)} / {clock(position.duration)}
+            </span>
+          </div>
+        )}
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
             This is a large image, so it can take a while to process and save.

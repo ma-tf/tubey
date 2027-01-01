@@ -82,11 +82,11 @@ function video(overrides: Partial<OpenedVideo> = {}) {
   return { opened, frames, closedFrames, openVideo: async () => opened };
 }
 
-async function loaded(overrides: Partial<RendererDeps> = {}) {
+async function loaded(overrides: Partial<RendererDeps> = {}, source: Blob = file(4)) {
   const made = setup(overrides);
   const canvas = surface();
   await made.handle({ type: "attach", canvas });
-  await made.handle({ type: "load", job: 1, file: file(4) });
+  await made.handle({ type: "load", job: 1, file: source });
   return { ...made, canvas };
 }
 
@@ -276,6 +276,105 @@ describe("createRenderer", () => {
     expect(replies).toEqual([
       { type: "failed", job: 1, kind: "screen", message: "The frame could not be decoded" },
     ]);
+  });
+
+  it("shows the Frame at the time a render asks for", async () => {
+    const { opened, frames, closedFrames, openVideo } = video();
+    const { handle, replies, render, canvas } = await loaded({ openVideo }, clip);
+
+    await handle({ type: "render", job: 2, size, time: 12.5 });
+
+    expect(opened.frameAt).toHaveBeenLastCalledWith(12.5);
+    expect(render).toHaveBeenLastCalledWith(
+      canvas,
+      expect.objectContaining({ picture: frames[1] }),
+    );
+    expect(closedFrames).toEqual([frames[0]]);
+    expect(replies.at(-1)).toEqual({ type: "rendered", job: 2 });
+  });
+
+  it("keeps the Frame already shown when a render asks for the same time", async () => {
+    const { opened, frames, closedFrames, openVideo } = video();
+    const { handle, replies, render, canvas } = await loaded({ openVideo }, clip);
+
+    await handle({ type: "render", job: 2, size, time: 2 });
+    await handle({ type: "render", job: 3, size, time: 12.5 });
+    await handle({ type: "render", job: 4, size, time: 12.5 });
+
+    expect(opened.frameAt).toHaveBeenCalledTimes(2);
+    expect(render).toHaveBeenLastCalledWith(
+      canvas,
+      expect.objectContaining({ picture: frames[1] }),
+    );
+    expect(closedFrames).toEqual([frames[0]]);
+    expect(replies.at(-1)).toEqual({ type: "rendered", job: 4 });
+  });
+
+  it("ends rapid scrubbing on the final Frame and drops the stale positions", async () => {
+    const gate = deferred();
+    const times: number[] = [];
+    const { opened, frames, closedFrames, openVideo } = video();
+    const decode = opened.frameAt;
+    opened.frameAt = async (time) => {
+      times.push(time);
+      if (times.length > 1) await gate.promise;
+      return decode(time);
+    };
+    const { handle, replies, render, canvas } = await loaded({ openVideo }, clip);
+
+    const scrubs = [5, 6, 7, 8].map((time, index) =>
+      handle({ type: "render", job: index + 2, size, time }),
+    );
+    gate.resolve();
+    await Promise.all(scrubs);
+
+    expect(times).toEqual([2, 5, 8]);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledWith(canvas, expect.objectContaining({ picture: frames[2] }));
+    expect(closedFrames).toEqual([frames[0], frames[1]]);
+    expect(replies.slice(1)).toEqual([{ type: "rendered", job: 5 }]);
+  });
+
+  it("releases a Frame whose Video is cleared while it decodes", async () => {
+    const gate = deferred();
+    const { opened, frames, closedFrames, openVideo } = video();
+    const decode = opened.frameAt;
+    opened.frameAt = async (time) => {
+      if (time !== 2) await gate.promise;
+      return decode(time);
+    };
+    const { handle, replies, render } = await loaded({ openVideo }, clip);
+
+    const scrub = handle({ type: "render", job: 2, size, time: 9 });
+    const clearing = handle({ type: "clear", job: 3 });
+    gate.resolve();
+    await Promise.all([scrub, clearing]);
+
+    expect(closedFrames).toEqual(frames);
+    expect(render).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(1);
+  });
+
+  it("reports a Frame that cannot be decoded and keeps scrubbing", async () => {
+    const { opened, frames, openVideo } = video();
+    const decode = opened.frameAt;
+    opened.frameAt = async (time) => {
+      if (time === 9) throw new Error("The frame could not be drawn");
+      return decode(time);
+    };
+    const { handle, replies, render, canvas } = await loaded({ openVideo }, clip);
+
+    await handle({ type: "render", job: 2, size, time: 9 });
+    await handle({ type: "render", job: 3, size, time: 10 });
+
+    expect(replies.slice(1)).toEqual([
+      { type: "failed", job: 2, kind: "screen", message: "The frame could not be drawn" },
+      { type: "rendered", job: 3 },
+    ]);
+    expect(render).toHaveBeenLastCalledWith(
+      canvas,
+      expect.objectContaining({ picture: frames[1] }),
+    );
   });
 
   it("renders the attached canvas and reports the job", async () => {

@@ -9,12 +9,12 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const sent = vi.hoisted(() => [] as { type: string; job?: number }[]);
+const sent = vi.hoisted(() => [] as { type: string; job?: number; time?: number }[]);
 const wire = vi.hoisted(() => ({ reply: (_reply: unknown) => {} }));
 
 vi.mock("@features/tube/transport", () => ({
   createTransport: (onReply: (reply: unknown) => void) => ({
-    send: (request: { type: string; job?: number }) => {
+    send: (request: { type: string; job?: number; time?: number }) => {
       wire.reply = onReply;
       sent.push(request);
     },
@@ -51,6 +51,8 @@ function screen(props: Partial<ComponentProps<typeof TubeScreen>> = {}) {
       rendering={false}
       large={false}
       source={null}
+      position={null}
+      onSeek={() => {}}
       maxExport={null}
       saving={false}
       formats={["image/png", "image/webp"]}
@@ -80,6 +82,19 @@ function drop(file: File) {
   setFiles(event, "dataTransfer", [file]);
   act(() => {
     zone.dispatchEvent(event);
+  });
+}
+
+function scrubber() {
+  return container.querySelector<HTMLInputElement>("input[type=range]");
+}
+
+function scrubTo(time: number) {
+  const input = scrubber();
+  if (!input) throw new Error("expected a scrubber");
+  act(() => {
+    Reflect.set(HTMLInputElement.prototype, "value", String(time), input);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
@@ -207,6 +222,70 @@ describe("TubeWorkbench", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("[role=slider]")).toBeNull();
     expect(alert()).toBeUndefined();
+  });
+
+  const loadVideo = () => {
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+  };
+  const renders = () => sent.filter((request) => request.type === "render");
+  const settle = () => reply({ type: "rendered", job: renders().at(-1)?.job });
+
+  it("starts the scrubber on the Frame already shown", () => {
+    loadVideo();
+
+    expect(scrubber()?.value).toBe("2");
+    expect(scrubber()?.max).toBe("20");
+    expect(renders()).toMatchObject([{ time: 2 }]);
+  });
+
+  it("shows no scrubber for a Still", () => {
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    expect(scrubber()).toBeNull();
+    expect(renders()).toHaveLength(1);
+    expect(renders()[0]).not.toHaveProperty("time");
+  });
+
+  it("asks for the Frame at the time the scrubber moves to", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(12.5);
+
+    expect(scrubber()?.value).toBe("12.5");
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 12.5 }]);
+    expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("true");
+    settle();
+    expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("asks only for the latest position while a scrubbed Frame is on its way", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(5);
+    scrubTo(6);
+    scrubTo(7);
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 5 }]);
+
+    settle();
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 5 }, { time: 7 }]);
+
+    settle();
+    expect(renders()).toHaveLength(3);
+    expect(scrubber()?.value).toBe("7");
   });
 
   it.each([
@@ -492,6 +571,34 @@ describe("TubeScreen", () => {
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("true");
     screen();
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("shows no scrubber for a Still", () => {
+    screen({ source: { width: 40, height: 30 } });
+
+    expect(scrubber()).toBeNull();
+  });
+
+  it("shows a labelled scrubber with the current time and duration of a Video", () => {
+    screen({ position: { time: 75, duration: 754.6 } });
+
+    const input = scrubber();
+    expect(input?.getAttribute("aria-label")).toBe("Position in the video");
+    expect(input?.getAttribute("aria-valuetext")).toBe("1:15 of 12:34");
+    expect(input?.value).toBe("75");
+    expect(input?.min).toBe("0");
+    expect(input?.max).toBe("754.6");
+    expect(input?.disabled).toBe(false);
+    expect(container.querySelector("[data-slot=tube-scrubber]")?.textContent).toBe("1:15 / 12:34");
+  });
+
+  it("reports the time the scrubber is moved to", () => {
+    const onSeek = vi.fn();
+    screen({ position: { time: 2, duration: 20 }, onSeek });
+
+    scrubTo(12.5);
+
+    expect(onSeek).toHaveBeenCalledWith(12.5);
   });
 
   it("labels the save button while saving", () => {

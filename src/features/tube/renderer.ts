@@ -43,6 +43,8 @@ export function createRenderer(deps: RendererDeps) {
   const glFor = () => (gl ??= deps.createGl?.() ?? null);
   let picture: ImageBitmap | undefined;
   let video: OpenedVideo | undefined;
+  let shownTime: number | undefined;
+  let seeking: Promise<void> | undefined;
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
@@ -84,6 +86,7 @@ export function createRenderer(deps: RendererDeps) {
       return opened.close();
     }
     replace(frame, opened);
+    shownTime = time;
     const { width, height, duration } = opened;
     deps.post({ type: "loaded", job, kind: "video", width, height, duration, time });
   };
@@ -104,9 +107,32 @@ export function createRenderer(deps: RendererDeps) {
     });
   };
 
-  const renderScreen = async (job: number, size: RenderSize) => {
+  const seek = async (job: number, time: number) => {
+    while (seeking) {
+      await seeking;
+      if (!jobs.isCurrent("screen", job)) return;
+    }
+    const current = video;
+    if (!current || time === shownTime) return;
+    let release = () => {};
+    seeking = new Promise((done) => {
+      release = done;
+    });
+    try {
+      const frame = await current.frameAt(time);
+      if (video !== current) return frame.close();
+      show(frame);
+      shownTime = time;
+    } finally {
+      seeking = undefined;
+      release();
+    }
+  };
+
+  const renderScreen = async (job: number, size: RenderSize, time?: number) => {
     jobs.begin("screen", job);
     if (!canvas) throw new Error("No canvas is attached");
+    if (time !== undefined) await seek(job, time);
     if (!(await draw("screen", job, size, canvas))) throw new Error("The screen did not render");
     deps.post({ type: "rendered", job });
   };
@@ -160,7 +186,9 @@ export function createRenderer(deps: RendererDeps) {
       case "load":
         return run("screen", request.job, () => load(request.job, request.file));
       case "render":
-        return run("screen", request.job, () => renderScreen(request.job, request.size));
+        return run("screen", request.job, () =>
+          renderScreen(request.job, request.size, request.time),
+        );
       case "export":
         return run("export", request.job, () =>
           renderExport(request.job, request.size, request.format),

@@ -12,7 +12,7 @@ export type TubeRequest =
   | { type: "warm" }
   | { type: "attach"; canvas: Surface }
   | { type: "load"; job: number; file: Blob }
-  | { type: "render"; job: number; size: RenderSize }
+  | { type: "render"; job: number; size: RenderSize; time?: number }
   | { type: "export"; job: number; size: RenderSize; format: ImageType }
   | { type: "clear"; job: number };
 
