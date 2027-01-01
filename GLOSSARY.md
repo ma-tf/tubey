@@ -24,5 +24,5 @@ The on-page view of the **Source** with the effect applied.
 _Avoid_: Preview, canvas
 
 **Export**:
-The saved result of applying the effect to a **Source**: a picture file for a **Still**, a video file for a **Video**.
+The saved result of applying the effect to a **Source**: a picture file for a **Still** or for one **Frame** of a **Video**, a video file for a whole **Video**.
 _Avoid_: Download, output, render

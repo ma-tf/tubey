@@ -103,7 +103,7 @@ function scrubTo(time: number) {
 }
 
 const image = new File(["png"], "photo.png", { type: "image/png" });
-const clip = new File(["mp4"], "holiday.mp4", { type: "video/mp4" });
+const videoFile = new File(["mp4"], "holiday.mp4", { type: "video/mp4" });
 const text = new File(["text"], "notes.txt", { type: "text/plain" });
 
 beforeEach(() => {
@@ -167,22 +167,22 @@ describe("TubeUpload", () => {
 });
 
 describe("TubeUpload with a Video", () => {
-  it("accepts a chosen video", () => {
+  it("accepts a chosen Video", () => {
     const onFile = vi.fn();
     mount(onFile);
 
-    choose(clip);
+    choose(videoFile);
 
-    expect(onFile).toHaveBeenCalledWith(clip);
+    expect(onFile).toHaveBeenCalledWith(videoFile);
   });
 
-  it("accepts a dropped video", () => {
+  it("accepts a dropped Video", () => {
     const onFile = vi.fn();
     mount(onFile);
 
-    drop(clip);
+    drop(videoFile);
 
-    expect(onFile).toHaveBeenCalledWith(clip);
+    expect(onFile).toHaveBeenCalledWith(videoFile);
   });
 });
 
@@ -211,7 +211,7 @@ describe("TubeWorkbench", () => {
   it("loads a chosen Video and hands its Screen and untreated Frame to the renderer", () => {
     workbench();
 
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -222,7 +222,7 @@ describe("TubeWorkbench", () => {
       time: 2,
     });
 
-    expect(sent.at(0)).toEqual({ type: "load", job: 1, file: clip });
+    expect(sent.at(0)).toEqual({ type: "load", job: 1, file: videoFile });
     const [treated, untreated] = container.querySelectorAll("canvas");
     expect(untreated?.getAttribute("aria-label")).toBe("Untreated frame");
     expect(attached).toEqual([[treated, untreated]]);
@@ -255,13 +255,13 @@ describe("TubeWorkbench", () => {
     for (const { job, size } of probes())
       reply({ type: "probed", job, size, accepted: accepts(size) });
   };
-  const openVideo = (width = 40, height = 30) => {
+  const loadVideo = (width = 40, height = 30) => {
     workbench();
-    choose(clip);
+    choose(videoFile);
     reply({ type: "loaded", job: loadJob(), kind: "video", width, height, duration: 20, time: 2 });
   };
-  const loadVideo = () => {
-    openVideo();
+  const loadAcceptedVideo = () => {
+    loadVideo();
     answer(() => true);
   };
   const saveVideo = () => {
@@ -275,7 +275,7 @@ describe("TubeWorkbench", () => {
   const buttons = () => Array.from(container.querySelectorAll("button"), (b) => b.textContent);
 
   it("asks for the whole Video at the size of the Source and shows a saving state", () => {
-    loadVideo();
+    loadAcceptedVideo();
 
     const request = saveVideo();
 
@@ -290,7 +290,7 @@ describe("TubeWorkbench", () => {
     ) {
       downloads.push(this.download);
     });
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
 
     reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/webm" }) });
@@ -304,7 +304,7 @@ describe("TubeWorkbench", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const revoke = vi.spyOn(URL, "revokeObjectURL");
     const create = vi.spyOn(URL, "createObjectURL");
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
     sent.length = 0;
     const blob = new Blob(["v"], { type: "video/mp4" });
@@ -400,7 +400,7 @@ describe("TubeWorkbench", () => {
 
   it("says when a Video was saved without its sound, until the next Export starts", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
 
     finishVideo({ silent: true });
 
@@ -414,7 +414,7 @@ describe("TubeWorkbench", () => {
 
   it("shows no notice when the Video kept its sound", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
 
     finishVideo();
 
@@ -423,7 +423,7 @@ describe("TubeWorkbench", () => {
 
   it("drops the notice when the Source is cleared", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
     finishVideo({ silent: true });
 
     act(() => {
@@ -436,7 +436,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("shows an error when the Video Export fails", () => {
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
 
     reply({ type: "failed", job: request?.job, kind: "export", message: "no" });
@@ -461,7 +461,7 @@ describe("TubeWorkbench", () => {
   };
 
   it("starts a Video at 1× and a Still at 3×", () => {
-    loadVideo();
+    loadAcceptedVideo();
     expect(trigger()?.textContent).toBe("Downsampled (1×)");
 
     clear();
@@ -471,13 +471,13 @@ describe("TubeWorkbench", () => {
   });
 
   it("starts each Video at 1× whatever was chosen for the last one", () => {
-    loadVideo();
+    loadAcceptedVideo();
     pick("Original");
     expect(trigger()?.textContent).toBe("Original (3×)");
 
     clear();
     sent.length = 0;
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -492,7 +492,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("asks the encoder about each size a Video Export could have, smallest first", () => {
-    openVideo(854, 480);
+    loadVideo(854, 480);
 
     expect(probes()).toEqual([
       { type: "probe-video", job: loadJob(), size: { width: 428, height: 240 } },
@@ -502,7 +502,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("asks about each size once however far the Video is scrubbed", () => {
-    loadVideo();
+    loadAcceptedVideo();
 
     scrubTo(5);
 
@@ -510,21 +510,21 @@ describe("TubeWorkbench", () => {
   });
 
   it("exports a Video at half size with even sides when 0.5× is chosen", () => {
-    loadVideo();
+    loadAcceptedVideo();
     pick("Compact");
 
     expect(saveVideo()).toMatchObject({ size: { width: 20, height: 16 } });
   });
 
   it("exports a Video at 3× when the encoder accepts that size", () => {
-    loadVideo();
+    loadAcceptedVideo();
     pick("Original");
 
     expect(saveVideo()).toMatchObject({ size: { width: 120, height: 90 } });
   });
 
   it("withholds Save video at a size the encoder rejects and shows the largest it accepts", () => {
-    openVideo();
+    loadVideo();
     answer((size) => size.width <= 40);
     expect(container.textContent).toContain("Maximum video output: 40 × 30 px");
 
@@ -535,7 +535,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("says Video cannot be saved in this browser when nothing here can encode it", () => {
-    openVideo();
+    loadVideo();
     for (const { job, size } of probes())
       reply({ type: "probed", job, size, accepted: false, unavailable: true });
 
@@ -546,12 +546,12 @@ describe("TubeWorkbench", () => {
   });
 
   it("forgets that Video could not be saved once another Source is loaded", () => {
-    openVideo();
+    loadVideo();
     for (const { job, size } of probes())
       reply({ type: "probed", job, size, accepted: false, unavailable: true });
     clear();
     sent.length = 0;
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -566,7 +566,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("exports a Video at the largest size the encoder accepts when it rejects 1×", () => {
-    openVideo();
+    loadVideo();
     answer((size) => size.width <= 20);
 
     const item = videoItem();
@@ -579,7 +579,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("still saves a Frame at 1× when the encoder rejects that size for a Video", () => {
-    openVideo();
+    loadVideo();
     answer((size) => size.width <= 20);
     settle();
     act(() => {
@@ -595,7 +595,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("stays at 1× when the encoder rejects every size", () => {
-    openVideo();
+    loadVideo();
 
     answer(() => false);
 
@@ -604,18 +604,18 @@ describe("TubeWorkbench", () => {
   });
 
   it("withholds Save video until the encoder has answered", () => {
-    openVideo();
+    loadVideo();
 
     expect(videoItem()?.hasAttribute("data-disabled")).toBe(true);
     expect(saveVideo()).toBeUndefined();
   });
 
   it("ignores an answer about an earlier Video", () => {
-    openVideo();
+    loadVideo();
     const earlier = probes();
     clear();
     sent.length = 0;
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -632,7 +632,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("saves a Frame at 3× even when the encoder rejects that size for a Video", () => {
-    openVideo();
+    loadVideo();
     answer((size) => size.width <= 40);
     pick("Original");
     settle();
@@ -658,7 +658,7 @@ describe("TubeWorkbench", () => {
   };
 
   it("shows a bar and a percentage as a Video Export progresses", () => {
-    loadVideo();
+    loadAcceptedVideo();
     expect(bar()).toBeNull();
 
     const request = saveVideo();
@@ -673,7 +673,7 @@ describe("TubeWorkbench", () => {
 
   it("estimates the time remaining once enough Frames have been timed", () => {
     vi.useFakeTimers({ now: 0 });
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
 
     progress(request?.job, 0, 0);
@@ -687,7 +687,7 @@ describe("TubeWorkbench", () => {
 
   it("removes the bar and unlocks the controls when the Export finishes", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
     progress(request?.job, 0.5, 5);
     expect(scrubber()?.disabled).toBe(true);
@@ -700,7 +700,7 @@ describe("TubeWorkbench", () => {
 
   it("cancels the Export, returns the controls and saves nothing", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
 
     const cancel = Array.from(container.querySelectorAll("button")).find(
@@ -726,7 +726,7 @@ describe("TubeWorkbench", () => {
 
   it("asks before the page is left during a Video Export, and not otherwise", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    loadVideo();
+    loadAcceptedVideo();
     expect(leave()).toBe(false);
 
     const request = saveVideo();
@@ -737,7 +737,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("does not ask before the page is left while a Frame is saved", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
@@ -750,8 +750,8 @@ describe("TubeWorkbench", () => {
     expect(leave()).toBe(false);
   });
 
-  it("keeps the Still wording when a Frame cannot be saved", () => {
-    loadVideo();
+  it("uses the picture wording when a Frame cannot be saved", () => {
+    loadAcceptedVideo();
     settle();
     act(() => {
       container.querySelectorAll("button")[1]?.click();
@@ -764,7 +764,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("stops asking before the page is left once the Source is cleared mid-Export", () => {
-    loadVideo();
+    loadAcceptedVideo();
     saveVideo();
 
     const clear = Array.from(container.querySelectorAll("button")).find(
@@ -788,7 +788,7 @@ describe("TubeWorkbench", () => {
   const settle = () => reply({ type: "rendered", job: renders().at(-1)?.job });
 
   it("starts the scrubber on the Frame already shown", () => {
-    loadVideo();
+    loadAcceptedVideo();
 
     expect(scrubber()?.value).toBe("2");
     expect(scrubber()?.max).toBe("20");
@@ -806,7 +806,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("asks for the Frame at the time the scrubber moves to", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
 
     scrubTo(12.5);
@@ -819,7 +819,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("asks only for the latest position while a scrubbed Frame is on its way", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
 
     scrubTo(5);
@@ -836,7 +836,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("saves the Frame the scrubber shows, not the one it has just left", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
     const saveFrame = () => {
       act(() => {
@@ -857,7 +857,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("puts the scrubber back on the Frame on the Screen when a scrubbed Frame cannot be shown", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
 
     scrubTo(12.5);
@@ -868,7 +868,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("keeps a newer scrubber position when an older scrubbed Frame cannot be shown", () => {
-    loadVideo();
+    loadAcceptedVideo();
     settle();
 
     scrubTo(5);
@@ -887,10 +887,10 @@ describe("TubeWorkbench", () => {
       "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",
     ],
     ["unreadable", undefined, "That file couldn’t be shown. Try another image or video."],
-  ])("explains a Video rejected as %s and keeps the upload box", (_name, reason, message) => {
+  ])("explains a Video rejected as %s and keeps the file prompt", (_name, reason, message) => {
     workbench();
 
-    choose(clip);
+    choose(videoFile);
     reply({ type: "failed", job: loadJob(), kind: "screen", message: "no", reason });
 
     expect(alert()).toBe(message);
@@ -905,7 +905,7 @@ describe("TubeWorkbench", () => {
       names.push(this.download);
     });
     workbench();
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -933,7 +933,7 @@ describe("TubeWorkbench", () => {
     expect(names).toEqual(["holiday-frame-tube.png"]);
   });
 
-  it("names a saved Still after its file alone", () => {
+  it("names the Export of a Still after its file alone", () => {
     const names: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
       this: HTMLAnchorElement,
@@ -960,7 +960,7 @@ describe("TubeWorkbench", () => {
 
   it("tells the user when a Frame is too large to save", () => {
     workbench();
-    choose(clip);
+    choose(videoFile);
     reply({
       type: "loaded",
       job: loadJob(),
@@ -1000,7 +1000,7 @@ describe("TubeWorkbench", () => {
   });
 
   it("tells the user when a Video is too large to save", () => {
-    loadVideo();
+    loadAcceptedVideo();
     const request = saveVideo();
 
     reply({ type: "failed", job: request?.job, kind: "export", message: "no", reason: "size" });
@@ -1139,7 +1139,7 @@ describe("TubeScreen", () => {
     expect(warning?.previousElementSibling?.querySelector("canvas")).not.toBeNull();
   });
 
-  it("warns about a large video in the words for a Video", () => {
+  it("words its warning for a large Video", () => {
     screen({ large: true, source: { kind: "video", width: 4000, height: 3000 } });
 
     expect(container.querySelector("[role=status]")?.textContent).toBe(
