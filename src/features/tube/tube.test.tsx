@@ -233,6 +233,7 @@ describe("TubeWorkbench", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("hands only the Screen of a Still to the renderer and compares it with its file", () => {
@@ -343,6 +344,46 @@ describe("TubeWorkbench", () => {
     window.dispatchEvent(new Event("pagehide"));
 
     expect(revoke).toHaveBeenCalledWith(address);
+  });
+
+  const temporaryFiles = () => {
+    const removed: string[] = [];
+    const folders: string[] = [];
+    const folder = { removeEntry: async (name: string) => void removed.push(name) };
+    vi.stubGlobal("navigator", {
+      storage: {
+        getDirectory: async () => ({
+          getDirectoryHandle: async (name: string) => {
+            folders.push(name);
+            return folder;
+          },
+        }),
+      },
+    });
+    return { removed, folders };
+  };
+
+  it("removes the exported Video's temporary file on leaving the page", async () => {
+    const { removed, folders } = temporaryFiles();
+    exportedAddress();
+    await act(async () => {});
+    expect(removed).toEqual([]);
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(folders).toEqual(["tubey-exports"]);
+    expect(removed).toEqual(["export-1"]);
+  });
+
+  it("leaves the temporary file to the renderer once another Export has started", async () => {
+    const { removed } = temporaryFiles();
+    exportedAddress();
+    await act(async () => {});
+    saveVideo();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(removed).toEqual([]);
   });
 
   const notice = () => container.querySelector("[data-slot=tube-notice]")?.textContent;
