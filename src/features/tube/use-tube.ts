@@ -5,7 +5,7 @@ import type { RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { VideoFailure } from "@features/tube/video";
-import type { FramesDone } from "@features/tube/video-export";
+import type { EncoderAnswer, FramesDone } from "@features/tube/video-export";
 import type { RefObject } from "react";
 
 import { exportFileRemover } from "@features/tube/export-files";
@@ -32,6 +32,7 @@ import { createTransport } from "@features/tube/transport";
 import {
   VIDEO_FORMATS,
   acceptedResolution,
+  choiceFor,
   timeRemaining,
   videoChoices,
   videoFormatFor,
@@ -43,7 +44,7 @@ const MAX_DENSITY = 2;
 const MIN_SCREEN_HEIGHT = 240;
 
 type LoadedSource = SourceInfo & { job: number };
-type Probed = { job: number; accepted: Record<string, boolean>; noEncoder: boolean };
+type Probed = { job: number; answers: Record<string, EncoderAnswer> };
 
 const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
 
@@ -206,7 +207,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const [exporting, setExporting] = useState<ExportProgress | null>(null);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
-  const [probed, setProbed] = useState<Probed>({ job: 0, accepted: {}, noEncoder: false });
+  const [probed, setProbed] = useState<Probed>({ job: 0, answers: {} });
 
   const endSave = useCallback(() => {
     exportRef.current = null;
@@ -242,15 +243,11 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
     const transport = createTransport(
       (reply) => {
         if (reply.type === "probed") {
-          const { job, size, accepted } = reply;
+          const { job, size, answer } = reply;
           setProbed((known) => {
             if (job < known.job) return known;
-            const earlier = job === known.job ? known : { accepted: {}, noEncoder: false };
-            return {
-              job,
-              accepted: { ...earlier.accepted, [sizeKey(size)]: accepted },
-              noEncoder: earlier.noEncoder || reply.noEncoder === true,
-            };
+            const earlier = job === known.job ? known.answers : {};
+            return { job, answers: { ...earlier, [sizeKey(size)]: answer } };
           });
           return;
         }
@@ -444,7 +441,7 @@ function useVideoChoices(
   const askedRef = useRef(new Set<string>());
   const choices = useMemo(() => {
     if (source?.kind !== "video" || !limit) return null;
-    const answers = probed.job === source.job ? probed.accepted : {};
+    const answers = probed.job === source.job ? probed.answers : {};
     return videoChoices(source.width, source.height, limit, (size) => answers[sizeKey(size)]);
   }, [source, limit, probed]);
   const job = source?.job;
@@ -452,9 +449,9 @@ function useVideoChoices(
   useEffect(() => {
     const transport = transportRef.current;
     if (!choices || job === undefined || !transport) return;
-    for (const { size, available } of choices.toReversed()) {
+    for (const { size, encoder } of choices.toReversed()) {
       const key = `${job}:${sizeKey(size)}`;
-      if (available !== undefined || askedRef.current.has(key)) continue;
+      if (encoder !== "pending" || askedRef.current.has(key)) continue;
       askedRef.current.add(key);
       transport.send({ type: "probe-video", job, size });
     }
@@ -469,7 +466,7 @@ export function useTube() {
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, silent, error, setSource, setSaving, setSilent, setError } = renderer;
-  const { exporting, beginExport, endSave, probed } = renderer;
+  const { exporting, beginExport, endSave } = renderer;
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const options = useExportOptions(source);
@@ -480,8 +477,8 @@ export function useTube() {
     choices && !options.chosen ? acceptedResolution(choices, resolution) : resolution;
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
   const saveVideo = () => {
-    const choice = choices?.find(({ id }) => id === videoResolution.id);
-    if (!choice?.available) return;
+    const choice = choiceFor(choices, videoResolution);
+    if (choice?.encoder !== "accepted") return;
     const { size } = choice;
     releaseDownload();
     beginExport();
@@ -504,7 +501,6 @@ export function useTube() {
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     videoChoices: choices,
-    noVideoEncoder: source?.kind === "video" && probed.job === source.job && probed.noEncoder,
     saving,
     silent,
     exporting,

@@ -263,9 +263,7 @@ export function createRenderer(deps: RendererDeps) {
     const asked = deps.probeVideo?.(source, evenSize(size)).catch(() => "accepted" as const);
     const answer = (await asked) ?? "no-encoder";
     if (videoFile !== source || videoJob !== job) return;
-    if (answer === "no-encoder")
-      deps.post({ type: "probed", job, size, accepted: false, noEncoder: true });
-    else deps.post({ type: "probed", job, size, accepted: answer === "accepted" });
+    deps.post({ type: "probed", job, size, answer });
   };
 
   const warm = () => {

@@ -1227,7 +1227,7 @@ describe("createRenderer probing Video Export sizes", () => {
     await handle(probe);
 
     expect(probeVideo).toHaveBeenCalledWith(videoFile, asked);
-    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: true });
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, answer: "accepted" });
   });
 
   it("reports a size the encoder rejects", async () => {
@@ -1235,7 +1235,7 @@ describe("createRenderer probing Video Export sizes", () => {
 
     await handle(probe);
 
-    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: false });
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, answer: "rejected" });
   });
 
   it("asks about the even size a Video Export would have", async () => {
@@ -1245,13 +1245,13 @@ describe("createRenderer probing Video Export sizes", () => {
     await handle({ ...probe, size: { width: 427, height: 239 } });
 
     expect(probeVideo).toHaveBeenCalledWith(videoFile, { width: 428, height: 240 });
-    expect(replies.at(-1)).toMatchObject({ size: { width: 427, height: 239 }, accepted: true });
+    expect(replies.at(-1)).toMatchObject({ size: { width: 427, height: 239 }, answer: "accepted" });
   });
 
   it("says Video cannot be encoded here when there is no encoder to ask", async () => {
     const none = await loadedVideo({ probeVideo: async () => "no-encoder" });
     const without = await loadedVideo();
-    const noEncoder = { type: "probed", job: 1, size: asked, accepted: false, noEncoder: true };
+    const noEncoder = { type: "probed", job: 1, size: asked, answer: "no-encoder" };
 
     await none.handle(probe);
     await without.handle(probe);
@@ -1269,7 +1269,7 @@ describe("createRenderer probing Video Export sizes", () => {
 
     await handle(probe);
 
-    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, accepted: true });
+    expect(replies.at(-1)).toEqual({ type: "probed", job: 1, size: asked, answer: "accepted" });
   });
 
   it("says nothing about a Video that is no longer the Source", async () => {

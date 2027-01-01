@@ -95,51 +95,52 @@ describe("evenSize", () => {
 
 describe("videoChoices", () => {
   const canvas = { width: 5760, height: 3240 };
-  const upTo = (side: number) => (size: { width: number }) => size.width <= side;
+  const upTo = (side: number) => (size: { width: number }) =>
+    size.width <= side ? "accepted" : "rejected";
 
   it("offers every resolution the encoder accepts", () => {
-    expect(videoChoices(1920, 1080, canvas, () => true)).toEqual([
-      { id: "original", size: { width: 5760, height: 3240 }, available: true },
-      { id: "downsampled", size: { width: 1920, height: 1080 }, available: true },
-      { id: "compact", size: { width: 960, height: 540 }, available: true },
+    expect(videoChoices(1920, 1080, canvas, () => "accepted")).toEqual([
+      { id: "original", size: { width: 5760, height: 3240 }, encoder: "accepted" },
+      { id: "downsampled", size: { width: 1920, height: 1080 }, encoder: "accepted" },
+      { id: "compact", size: { width: 960, height: 540 }, encoder: "accepted" },
     ]);
   });
 
   it("withholds the sizes the encoder rejects", () => {
     const choices = videoChoices(1920, 1080, canvas, upTo(4096));
 
-    expect(choices.map((choice) => choice.available)).toEqual([false, true, true]);
+    expect(choices.map((choice) => choice.encoder)).toEqual(["rejected", "accepted", "accepted"]);
   });
 
   it("withholds a size the canvas cannot hold whatever the encoder says", () => {
-    const choices = videoChoices(1920, 1080, { width: 1920, height: 1080 }, () => true);
+    const choices = videoChoices(1920, 1080, { width: 1920, height: 1080 }, () => "accepted");
 
-    expect(choices.map((choice) => choice.available)).toEqual([false, true, true]);
+    expect(choices.map((choice) => choice.encoder)).toEqual(["rejected", "accepted", "accepted"]);
   });
 
   it("does not withhold a size for the pixel that makes an odd side even", () => {
-    const choices = videoChoices(427, 240, { width: 1281, height: 720 }, () => true);
+    const choices = videoChoices(427, 240, { width: 1281, height: 720 }, () => "accepted");
 
     expect(choices[0]).toEqual({
       id: "original",
       size: { width: 1282, height: 720 },
-      available: true,
+      encoder: "accepted",
     });
   });
 
   it("leaves a size undecided until the encoder has answered", () => {
     const choices = videoChoices(1920, 1080, canvas, (size) =>
-      size.width === 1920 ? true : undefined,
+      size.width === 1920 ? "accepted" : undefined,
     );
 
-    expect(choices.map((choice) => choice.available)).toEqual([undefined, true, undefined]);
+    expect(choices.map((choice) => choice.encoder)).toEqual(["pending", "accepted", "pending"]);
   });
 });
 
 describe("maxVideoExport", () => {
   it("is the largest size a Video Export can be", () => {
     const choices = videoChoices(1920, 1080, { width: 5760, height: 3240 }, (size) =>
-      size.width > 4096 ? false : size.width === 960 ? undefined : true,
+      size.width > 4096 ? "rejected" : size.width === 960 ? undefined : "accepted",
     );
 
     expect(maxVideoExport(choices)).toEqual({ width: 1920, height: 1080 });

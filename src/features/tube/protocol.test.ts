@@ -9,7 +9,7 @@ describe("isTubeReply", () => {
     expect(isTubeReply({ type: "rendered", job: 1 })).toBe(true);
     expect(isTubeReply({ type: "exported", job: 1, of: "still", blob })).toBe(true);
     expect(
-      isTubeReply({ type: "probed", job: 1, size: { width: 2, height: 2 }, accepted: true }),
+      isTubeReply({ type: "probed", job: 1, size: { width: 2, height: 2 }, answer: "accepted" }),
     ).toBe(true);
     expect(isTubeReply({ type: "failed", job: 1, kind: "screen", message: "no" })).toBe(true);
     expect(isTubeReply({ type: "progress", job: 1, progress: 0.5, frames: 12 })).toBe(true);

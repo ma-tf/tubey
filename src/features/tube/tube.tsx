@@ -37,7 +37,7 @@ import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { useTube, type ExportProgress, type TubeError } from "@features/tube/use-tube";
-import { maxVideoExport } from "@features/tube/video-export";
+import { choiceFor, lacksEncoder, maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 
@@ -156,7 +156,6 @@ export function TubeScreen({
   position,
   maxExport,
   videoChoices,
-  noVideoEncoder,
   saving,
   exporting,
   formats,
@@ -178,7 +177,6 @@ export function TubeScreen({
   position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
   videoChoices?: readonly VideoChoice[] | null | undefined;
-  noVideoEncoder?: boolean | undefined;
   saving: boolean;
   exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
@@ -192,12 +190,13 @@ export function TubeScreen({
   onClear: () => void;
 }) {
   const video = source?.kind === "video";
-  const videoChoice = videoChoices?.find((choice) => choice.id === videoResolution.id);
-  const videoFits = videoChoice ? videoChoice.available : true;
+  const videoChoice = choiceFor(videoChoices, videoResolution);
+  const encoder = videoChoice?.encoder ?? "accepted";
+  const noVideoEncoder = lacksEncoder(videoChoices);
   const shownMaxExport = videoChoices ? maxVideoExport(videoChoices) : maxExport;
   const videoLabel = noVideoEncoder
     ? "Save video (not supported)"
-    : videoFits === false
+    : encoder === "rejected"
       ? "Save video (too large)"
       : videoChoice && videoResolution.id !== resolution.id
         ? `Save video (${videoChoice.size.width} × ${videoChoice.size.height})`
@@ -284,15 +283,13 @@ export function TubeScreen({
                     ? exportSize(source.width, source.height, option.scale)
                     : null;
                   const tooLarge = size !== null && maxExport !== null && !fits(size, maxExport);
-                  const choice = noVideoEncoder
-                    ? undefined
-                    : videoChoices?.find(({ id }) => id === option.id);
+                  const choice = noVideoEncoder ? undefined : choiceFor(videoChoices, option);
                   const differs =
                     choice &&
                     (choice.size.width !== size?.width || choice.size.height !== size.height);
                   const note = tooLarge
                     ? " · too large"
-                    : choice?.available === false
+                    : choice?.encoder === "rejected"
                       ? " · too large for video"
                       : differs
                         ? ` · video ${choice.size.width} × ${choice.size.height}`
@@ -334,7 +331,10 @@ export function TubeScreen({
                 pictureItems
               )}
               {onSaveVideo && (
-                <DropdownMenuItem disabled={!videoFits || noVideoEncoder} onClick={onSaveVideo}>
+                <DropdownMenuItem
+                  disabled={encoder !== "accepted" || noVideoEncoder}
+                  onClick={onSaveVideo}
+                >
                   {videoLabel}
                 </DropdownMenuItem>
               )}

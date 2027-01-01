@@ -4,6 +4,7 @@ import type { ExportSize } from "@features/tube/limits";
 import type { SourceInfo } from "@features/tube/source";
 import type { Surface } from "@features/tube/surface";
 import type { VideoFailure } from "@features/tube/video";
+import type { EncoderAnswer } from "@features/tube/video-export";
 
 export type RenderSize = { width: number; height: number; unit: number };
 
@@ -25,7 +26,7 @@ export type TubeReply =
   | { type: "rendered"; job: number }
   | { type: "exported"; job: number; of: "still" | "frame"; blob: Blob }
   | { type: "exported"; job: number; of: "video"; blob: Blob; file: string; silent?: true }
-  | { type: "probed"; job: number; size: ExportSize; accepted: boolean; noEncoder?: true }
+  | { type: "probed"; job: number; size: ExportSize; answer: EncoderAnswer }
   | { type: "progress"; job: number; progress: number; frames: number }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 

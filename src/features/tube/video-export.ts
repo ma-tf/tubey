@@ -1,6 +1,7 @@
 import type { ExportSize } from "@features/tube/limits";
 import type { Surface } from "@features/tube/surface";
 
+import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { PRESENTATION_START } from "@features/tube/video";
 
@@ -68,7 +69,7 @@ export type ProbeVideo = (source: Blob, size: ExportSize) => Promise<EncoderAnsw
 export type VideoChoice = {
   id: Resolution["id"];
   size: ExportSize;
-  available: boolean | undefined;
+  encoder: EncoderAnswer | "pending";
 };
 
 export type FramesDone = { at: number; frames: number };
@@ -108,18 +109,29 @@ export function videoChoices(
   width: number,
   height: number,
   limit: ExportSize,
-  accepted: (size: ExportSize) => boolean | undefined,
+  answered: (size: ExportSize) => EncoderAnswer | undefined,
 ): VideoChoice[] {
   return RESOLUTIONS.map(({ id, scale }) => {
     const scaled = exportSize(width, height, scale);
     const size = evenSize(scaled);
-    const backed = scaled.width <= limit.width && scaled.height <= limit.height;
-    return { id, size, available: backed ? accepted(size) : false };
+    const encoder = fits(scaled, limit) ? (answered(size) ?? "pending") : "rejected";
+    return { id, size, encoder };
   });
 }
 
+export function choiceFor(
+  choices: readonly VideoChoice[] | null | undefined,
+  resolution: Resolution,
+): VideoChoice | undefined {
+  return choices?.find((choice) => choice.id === resolution.id);
+}
+
+export function lacksEncoder(choices: readonly VideoChoice[] | null | undefined): boolean {
+  return choices?.some((choice) => choice.encoder === "no-encoder") ?? false;
+}
+
 export function maxVideoExport(choices: readonly VideoChoice[]): ExportSize | null {
-  return choices.find((choice) => choice.available)?.size ?? null;
+  return choices.find((choice) => choice.encoder === "accepted")?.size ?? null;
 }
 
 export function acceptedResolution(
@@ -127,8 +139,9 @@ export function acceptedResolution(
   wanted: Resolution,
 ): Resolution {
   const at = choices.findIndex((choice) => choice.id === wanted.id);
-  if (choices[at]?.available !== false) return wanted;
-  const smaller = choices.slice(at + 1).find((choice) => choice.available);
+  const asked = choices[at]?.encoder;
+  if (asked !== "rejected" && asked !== "no-encoder") return wanted;
+  const smaller = choices.slice(at + 1).find((choice) => choice.encoder === "accepted");
   return RESOLUTIONS.find((option) => option.id === smaller?.id) ?? wanted;
 }
 

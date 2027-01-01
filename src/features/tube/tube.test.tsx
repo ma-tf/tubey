@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { VideoChoice } from "@features/tube/video-export";
 import type { ComponentProps, ReactNode } from "react";
 
 import { EXAMPLE_GROUPS } from "@features/tube/examples";
@@ -253,7 +254,7 @@ describe("TubeWorkbench", () => {
     }[];
   const answer = (accepts: (size: { width: number; height: number }) => boolean) => {
     for (const { job, size } of probes())
-      reply({ type: "probed", job, size, accepted: accepts(size) });
+      reply({ type: "probed", job, size, answer: accepts(size) ? "accepted" : "rejected" });
   };
   const loadVideo = (width = 40, height = 30) => {
     workbench();
@@ -545,7 +546,7 @@ describe("TubeWorkbench", () => {
   it("says Video cannot be saved in this browser when nothing here can encode it", () => {
     loadVideo();
     for (const { job, size } of probes())
-      reply({ type: "probed", job, size, accepted: false, noEncoder: true });
+      reply({ type: "probed", job, size, answer: "no-encoder" });
 
     expect(container.textContent).toContain("This browser can’t save videos.");
     expect(container.textContent).not.toContain("Maximum");
@@ -556,7 +557,7 @@ describe("TubeWorkbench", () => {
   it("forgets that Video could not be saved once another Source is loaded", () => {
     loadVideo();
     for (const { job, size } of probes())
-      reply({ type: "probed", job, size, accepted: false, noEncoder: true });
+      reply({ type: "probed", job, size, answer: "no-encoder" });
     clear();
     sent.length = 0;
     choose(videoFile);
@@ -634,7 +635,7 @@ describe("TubeWorkbench", () => {
       time: 2,
     });
 
-    for (const { job, size } of earlier) reply({ type: "probed", job, size, accepted: true });
+    for (const { job, size } of earlier) reply({ type: "probed", job, size, answer: "accepted" });
 
     expect(saveVideo()).toBeUndefined();
   });
@@ -1431,10 +1432,9 @@ describe("TubeScreen", () => {
   });
 
   const videoScreen = (
-    available: (boolean | undefined)[],
+    answers: VideoChoice["encoder"][],
     resolution: Resolution = RESOLUTIONS[1],
     onSaveVideo = () => {},
-    noVideoEncoder = false,
   ) => {
     const sizes = [
       { width: 2562, height: 1440 },
@@ -1446,11 +1446,10 @@ describe("TubeScreen", () => {
       maxExport: { width: 2562, height: 1440 },
       resolution,
       onSaveVideo,
-      noVideoEncoder,
       videoChoices: RESOLUTIONS.map(({ id }, index) => ({
         id,
         size: sizes[index] ?? { width: 2, height: 2 },
-        available: available[index],
+        encoder: answers[index] ?? "pending",
       })),
     });
   };
@@ -1468,7 +1467,7 @@ describe("TubeScreen", () => {
   };
 
   it("notes each size a Video Export cannot have and any that differs from the Frame", () => {
-    videoScreen([false, true, true]);
+    videoScreen(["rejected", "accepted", "accepted"]);
 
     const items = radios();
 
@@ -1481,21 +1480,21 @@ describe("TubeScreen", () => {
   });
 
   it("shows the largest size a Video Export can be as its maximum", () => {
-    videoScreen([false, true, true]);
+    videoScreen(["rejected", "accepted", "accepted"]);
     expect(container.textContent).toContain("Maximum video output: 854 × 480 px");
 
-    videoScreen([true, true, true]);
+    videoScreen(["accepted", "accepted", "accepted"]);
     expect(container.textContent).toContain("Maximum video output: 2562 × 1440 px");
   });
 
   it("shows no maximum Export size for a Video until a size is known to work", () => {
-    videoScreen([undefined, undefined, undefined]);
+    videoScreen(["pending", "pending", "pending"]);
 
     expect(container.textContent).not.toContain("Maximum");
   });
 
   it("offers Save video at a resolution the encoder accepts", () => {
-    videoScreen([true, true, true], RESOLUTIONS[0]);
+    videoScreen(["accepted", "accepted", "accepted"], RESOLUTIONS[0]);
 
     const item = saveVideoItem();
 
@@ -1505,7 +1504,7 @@ describe("TubeScreen", () => {
 
   it("disables Save video as too large at a resolution the encoder rejects", () => {
     const onSaveVideo = vi.fn();
-    videoScreen([false, true, true], RESOLUTIONS[0], onSaveVideo);
+    videoScreen(["rejected", "accepted", "accepted"], RESOLUTIONS[0], onSaveVideo);
 
     const item = saveVideoItem();
     act(() => item?.click());
@@ -1517,7 +1516,7 @@ describe("TubeScreen", () => {
 
   it("says Video is not supported, not too large, where no encoder exists", () => {
     const onSaveVideo = vi.fn();
-    videoScreen([false, false, false], RESOLUTIONS[0], onSaveVideo, true);
+    videoScreen(["no-encoder", "no-encoder", "no-encoder"], RESOLUTIONS[0], onSaveVideo);
 
     expect(container.textContent).toContain(
       "This browser can’t save videos. Frames can still be saved as images.",
@@ -1538,7 +1537,7 @@ describe("TubeScreen", () => {
   });
 
   it("disables Save video without a note while the encoder has not answered", () => {
-    videoScreen([undefined, undefined, undefined]);
+    videoScreen(["pending", "pending", "pending"]);
 
     const item = saveVideoItem();
 
