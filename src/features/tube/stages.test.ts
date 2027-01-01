@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { ALL_STAGES, parseStages, readStages, stagesKey, writeStages } from "@features/tube/stages";
+import {
+  ALL_STAGES,
+  parseStages,
+  readStages,
+  stagesKey,
+  triadPaintKey,
+  writeStages,
+} from "@features/tube/stages";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 describe("parseStages", () => {
@@ -60,5 +67,24 @@ describe("stagesKey", () => {
     ].map(stagesKey);
 
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("triadPaintKey", () => {
+  it("differs for every change of Tone, Tilt or Glow", () => {
+    const keys = [
+      ALL_STAGES,
+      { ...ALL_STAGES, tone: false },
+      { ...ALL_STAGES, tilt: false },
+      { ...ALL_STAGES, glow: false },
+    ].map(triadPaintKey);
+
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("stays the same when Grain or Glass is switched", () => {
+    expect(triadPaintKey({ ...ALL_STAGES, grain: false, glass: false })).toBe(
+      triadPaintKey(ALL_STAGES),
+    );
   });
 });

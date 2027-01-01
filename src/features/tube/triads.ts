@@ -7,7 +7,7 @@ import grainUrl from "@assets/grain.avif";
 import { glowBlur, glowPass } from "@features/tube/glow";
 import { sampleIndex, tone, triadCentre, triadGrid } from "@features/tube/layout";
 import { tubeProjector } from "@features/tube/project";
-import { ALL_STAGES, stagesKey } from "@features/tube/stages";
+import { triadPaintKey } from "@features/tube/stages";
 import { context2d, nextTask } from "@features/tube/surface";
 
 export const GRAIN_SRC = new URL(grainUrl, import.meta.url).href;
@@ -24,7 +24,7 @@ export type TriadOptions = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
-  stages?: Stages | undefined;
+  stages: Stages;
   grainSeed?: number | undefined;
 };
 
@@ -37,9 +37,9 @@ export function grainRect(columns: number, rows: number, grain: Size) {
   return { x: (columns - width) / 2, y: (rows - height) / 2, width, height };
 }
 
-const GRAIN_ZOOM = 0.5;
+const GRAIN_MAX_EXTRA_ZOOM = 0.5;
 
-function scramble(seed: number) {
+function seededRandom(seed: number) {
   let state = Math.imul(seed | 0, 0x9e3779b1) ^ 0x85ebca6b;
   return () => {
     state = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d);
@@ -52,8 +52,8 @@ function scramble(seed: number) {
 export function grainPlacement(columns: number, rows: number, grain: Size, seed?: number) {
   const rect = grainRect(columns, rows, grain);
   if (seed === undefined) return { ...rect, flipX: false, flipY: false };
-  const next = scramble(seed);
-  const zoom = 1 + next() * GRAIN_ZOOM;
+  const next = seededRandom(seed);
+  const zoom = 1 + next() * GRAIN_MAX_EXTRA_ZOOM;
   const width = rect.width * zoom;
   const height = rect.height * zoom;
   return {
@@ -151,7 +151,7 @@ async function paintCanvas(
   context.fillStyle = "#000";
   context.fillRect(0, 0, width, height);
   context.globalCompositeOperation = "lighter";
-  const stages = options.stages ?? ALL_STAGES;
+  const { stages } = options;
   const dot = dotPainter(context, grid, stages.tilt);
   let sliceStart = performance.now();
   for (let row = 0; row < grid.rows; row += 1) {
@@ -176,10 +176,10 @@ export async function paintTriads(target: Surface, options: TriadOptions): Promi
   if (!samples) return null;
   await nextTask();
   if (options.isStale()) return null;
-  const stages = options.stages ?? ALL_STAGES;
+  const { stages } = options;
   const lit = options.gl?.render(samples, grid, glowBlur(options.pixelScale), stages);
   if (lit) return options.isStale() ? null : lit;
-  const key = JSON.stringify([grid, stagesKey(stages)]);
+  const key = JSON.stringify([grid, triadPaintKey(stages)]);
   const kept = options.readback ? undefined : litCache.get(samples);
   if (kept?.key === key) return kept.lit;
   const painted = await paintCanvas(target, samples, grid, options);

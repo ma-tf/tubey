@@ -1,4 +1,4 @@
-export const STAGES = [
+export const SWITCHABLE_STAGES = [
   { id: "grain", label: "Film grain" },
   { id: "tone", label: "Punchy contrast" },
   { id: "tilt", label: "Tilt" },
@@ -6,11 +6,15 @@ export const STAGES = [
   { id: "glass", label: "Glass reflections" },
 ] as const;
 
-export type StageId = (typeof STAGES)[number]["id"];
+export type SwitchableStage = (typeof SWITCHABLE_STAGES)[number]["id"];
 
-export type Stages = Readonly<Record<StageId, boolean>>;
+export type Stages = Readonly<Record<SwitchableStage, boolean>>;
 
-export const ALL_STAGES: Stages = { grain: true, tone: true, tilt: true, glow: true, glass: true };
+function stagesWhere(isOn: (id: SwitchableStage) => boolean): Stages {
+  return Object.fromEntries(SWITCHABLE_STAGES.map(({ id }) => [id, isOn(id)])) as Stages;
+}
+
+export const ALL_STAGES: Stages = stagesWhere(() => true);
 
 const STORAGE_KEY = "stages";
 
@@ -23,14 +27,8 @@ export function parseStages(stored: string | null): Stages {
     return ALL_STAGES;
   }
   if (typeof parsed !== "object" || parsed === null) return ALL_STAGES;
-  const known = parsed as Partial<Record<StageId, unknown>>;
-  return {
-    grain: known.grain !== false,
-    tone: known.tone !== false,
-    tilt: known.tilt !== false,
-    glow: known.glow !== false,
-    glass: known.glass !== false,
-  };
+  const known = parsed as Partial<Record<SwitchableStage, unknown>>;
+  return stagesWhere((id) => known[id] !== false);
 }
 
 export function readStages(): Stages {
@@ -47,10 +45,14 @@ export function writeStages(stages: Stages) {
   } catch {}
 }
 
-export function stagesKey(stages: Stages): string {
-  return STAGES.map(({ id }) => (stages[id] ? "1" : "0")).join("");
+function switchesKey(switches: readonly boolean[]): string {
+  return switches.map((on) => (on ? "1" : "0")).join("");
 }
 
-export function withoutStages(off: readonly StageId[]): Stages {
-  return { ...ALL_STAGES, ...Object.fromEntries(off.map((id) => [id, false])) };
+export function stagesKey(stages: Stages): string {
+  return switchesKey(SWITCHABLE_STAGES.map(({ id }) => stages[id]));
+}
+
+export function triadPaintKey({ tone, tilt, glow }: Stages): string {
+  return switchesKey([tone, tilt, glow]);
 }

@@ -29,7 +29,7 @@ export type ExportFiles = {
 export type VideoExportJob = {
   source: Blob;
   size: ExportSize;
-  treat: (frame: ImageBitmap) => Promise<Surface>;
+  treat: (frame: ImageBitmap, time: number) => Promise<Surface>;
   file: ExportFile;
   signal: AbortSignal;
   onProgress: (progress: number) => void;

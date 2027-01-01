@@ -37,7 +37,7 @@ import { TubeGallery } from "@features/tube/gallery";
 import { fits } from "@features/tube/limits";
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
-import { ALL_STAGES, STAGES, type StageId, type Stages } from "@features/tube/stages";
+import { SWITCHABLE_STAGES, type SwitchableStage, type Stages } from "@features/tube/stages";
 import { useTube, type ExportProgress, type TubeError } from "@features/tube/use-tube";
 import { choiceFor, lacksEncoder, maxVideoExport } from "@features/tube/video-export";
 import { CaretDownIcon, UploadSimpleIcon } from "@phosphor-icons/react";
@@ -163,7 +163,7 @@ export function TubeScreen({
   formats,
   resolution,
   videoResolution = resolution,
-  stages = ALL_STAGES,
+  stages,
   onStageChange,
   onResolutionChange,
   onSeek,
@@ -186,8 +186,8 @@ export function TubeScreen({
   formats: readonly ImageType[];
   resolution: Resolution;
   videoResolution?: Resolution | undefined;
-  stages?: Stages | undefined;
-  onStageChange?: ((id: StageId, on: boolean) => void) | undefined;
+  stages: Stages;
+  onStageChange: (id: SwitchableStage, on: boolean) => void;
   onResolutionChange: (resolution: Resolution) => void;
   onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
@@ -283,11 +283,11 @@ export function TubeScreen({
               <CaretDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent aria-label="Parts of the effect">
-              {STAGES.map(({ id, label }) => (
+              {SWITCHABLE_STAGES.map(({ id, label }) => (
                 <DropdownMenuCheckboxItem
                   key={id}
                   checked={stages[id]}
-                  onCheckedChange={(on) => onStageChange?.(id, on)}
+                  onCheckedChange={(on) => onStageChange(id, on)}
                 >
                   {label}
                 </DropdownMenuCheckboxItem>

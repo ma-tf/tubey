@@ -4,6 +4,8 @@ Tubey gives a picture the look of a cathode-ray tube screen and saves the result
 
 ## Language
 
+### Sources and results
+
 **Source**:
 The file the user loaded, before any processing. It is either a **Still** or a **Video**.
 _Avoid_: Upload, input, original
@@ -27,11 +29,11 @@ _Avoid_: Preview, canvas
 The saved result of applying the **Effect** to a **Source**: a picture file for a **Still** or for one **Frame** of a **Video**, a video file for a whole **Video**. It has exactly the **Stages** the **Screen** shows.
 _Avoid_: Download, output, render
 
-## The Effect
+### The Effect
 
 **Effect**:
 The whole cathode-ray tube look given to a **Source**, made of **Stages**.
-_Avoid_: Filter, pipeline, effects (plural, for its parts)
+_Avoid_: Filter, pipeline, effects
 
 **Stage**:
 One part of the **Effect**. Every Stage except **Triads** can be switched off on its own.
@@ -42,7 +44,7 @@ The **Stage** that turns the picture into groups of red, green and blue phosphor
 _Avoid_: RGB split, CRT effect, chromatic aberration
 
 **Grain**:
-The **Stage** that mixes a fine texture into the **Source** before **Triads** reads it, so the dots vary in brightness.
+The **Stage** that mixes a fine texture into the picture, so the dots vary in brightness.
 _Avoid_: Film texture, noise
 
 **Tone**:

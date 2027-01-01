@@ -3,7 +3,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
 import type { RenderSize, TubeRequest } from "@features/tube/protocol";
 import type { SourceInfo, SourceKind } from "@features/tube/source";
-import type { StageId, Stages } from "@features/tube/stages";
+import type { SwitchableStage, Stages } from "@features/tube/stages";
 import type { Transport } from "@features/tube/transport";
 import type { VideoFailure } from "@features/tube/video";
 import type { EncoderAnswer, FramesDone } from "@features/tube/video-export";
@@ -520,7 +520,7 @@ export function useTube() {
     error,
     warm: renderer.warm,
     stages,
-    onStageChange: (id: StageId, on: boolean) => {
+    onStageChange: (id: SwitchableStage, on: boolean) => {
       const next = { ...stages, [id]: on };
       setError(null);
       setStages(next);

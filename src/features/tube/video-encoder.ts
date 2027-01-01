@@ -105,7 +105,8 @@ export const exportVideoFile: ExportVideo = async ({
           ? {
               ...treatedTrackOptions(format.codec, size),
               quality,
-              process: (sample) => treat(paint(sample)) as Promise<OffscreenCanvas>,
+              process: (sample) =>
+                treat(paint(sample), sample.timestamp) as Promise<OffscreenCanvas>,
             }
           : { discard: true },
     });

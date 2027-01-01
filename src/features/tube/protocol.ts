@@ -15,9 +15,9 @@ export type TubeRequest =
   | { type: "warm" }
   | { type: "attach"; canvas: Surface; untreated?: Surface }
   | { type: "load"; job: number; file: Blob }
-  | { type: "render"; job: number; size: RenderSize; time?: number; stages?: Stages }
-  | { type: "export"; job: number; size: RenderSize; format: ImageType; stages?: Stages }
-  | { type: "export-video"; job: number; size: RenderSize; stages?: Stages }
+  | { type: "render"; job: number; size: RenderSize; time?: number; stages: Stages }
+  | { type: "export"; job: number; size: RenderSize; format: ImageType; stages: Stages }
+  | { type: "export-video"; job: number; size: RenderSize; stages: Stages }
   | { type: "probe-video"; job: number; size: ExportSize }
   | { type: "cancel"; job: number }
   | { type: "clear"; job: number };

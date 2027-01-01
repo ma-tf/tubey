@@ -1,4 +1,6 @@
-import type { StageId } from "@features/tube/stages";
+import type { SwitchableStage } from "@features/tube/stages";
+
+import { SWITCHABLE_STAGES } from "@features/tube/stages";
 
 import type { ClientKind, Size } from "#golden/pipeline.ts";
 import type { Faults, PathName } from "#golden/probe.ts";
@@ -20,7 +22,7 @@ type DirectSpec = {
   path?: PathName;
   slow?: boolean;
   fails?: string;
-  without?: readonly StageId[];
+  without?: readonly SwitchableStage[];
   grainSeed?: number;
 };
 
@@ -72,7 +74,7 @@ function shown(source: SourceName, fraction: number, unit: number): Size {
 
 function pathOf(spec: DirectSpec): PathName {
   if (spec.path) return spec.path;
-  if (spec.without?.includes("glow")) return spec.gl ? "gl-unlit" : "cpu-unlit";
+  if (spec.without?.includes("glow")) return spec.gl ? "gl-no-glow" : "cpu-no-glow";
   if (spec.gl) return "gl";
   return spec.faults?.filter === true ? "cpu-scaled" : "cpu";
 }
@@ -236,7 +238,7 @@ function fallbackMatrix(): Case[] {
   ];
 }
 
-const SWITCHABLE: readonly StageId[] = ["grain", "tone", "tilt", "glow", "glass"];
+const SWITCHABLE = SWITCHABLE_STAGES.map(({ id }) => id);
 
 function stagesMatrix(): Case[] {
   const choices = [...SWITCHABLE.map((id) => [id]), SWITCHABLE];

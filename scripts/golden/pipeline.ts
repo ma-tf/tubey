@@ -1,7 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { TriadGl } from "@features/tube/gl";
 import type { TubeReply, TubeRequest } from "@features/tube/protocol";
-import type { Stages } from "@features/tube/stages";
+import type { Stages, SwitchableStage } from "@features/tube/stages";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 
 import { encodeImage } from "@features/tube/encoders";
@@ -9,6 +9,7 @@ import { createTriadGl } from "@features/tube/gl";
 import { isTubeReply } from "@features/tube/protocol";
 import { renderTube } from "@features/tube/render";
 import { createTubeRenderer } from "@features/tube/renderer";
+import { ALL_STAGES } from "@features/tube/stages";
 import {
   context2d,
   decodeFile,
@@ -45,7 +46,7 @@ export type RenderOptions = {
   size: Size;
   readback: boolean;
   gl: TriadGl | null;
-  stages?: Stages;
+  stages: Stages;
   grainSeed?: number;
   createSurface?: CreateSurface;
   isStale?: () => boolean;
@@ -68,6 +69,10 @@ export const decodeSource = decodeFile;
 export const createSurface = offscreenSurface;
 
 export const createGl = createTriadGl;
+
+export function withoutStages(off: readonly SwitchableStage[]): Stages {
+  return { ...ALL_STAGES, ...Object.fromEntries(off.map((id) => [id, false])) };
+}
 
 export const encodeSurface = (surface: Surface, type: string) =>
   encodeImage(surface, type as ImageType);
@@ -138,6 +143,7 @@ export async function triadsDirect(options: TriadsOptions): Promise<Pixels> {
     isStale: () => false,
     readback: options.readback,
     gl: options.gl ? pageGl() : null,
+    stages: ALL_STAGES,
   });
   if (!lit) throw new Error("paintTriads did not paint");
   return copyPixels(lit);

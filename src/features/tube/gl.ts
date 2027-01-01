@@ -10,7 +10,7 @@ import {
 } from "@features/tube/gl-shaders";
 import { GLOW_ALPHA, GLOW_CONTRAST } from "@features/tube/glow";
 import { invertHomography, tubeHomography } from "@features/tube/project";
-import { ALL_STAGES, stagesKey } from "@features/tube/stages";
+import { triadPaintKey } from "@features/tube/stages";
 import { contextGl } from "@features/tube/surface";
 
 type Gl = WebGL2RenderingContext;
@@ -33,7 +33,7 @@ type State = {
 };
 
 export type TriadGl = {
-  render: (samples: Surface, layout: TriadGrid, sigma: number, stages?: Stages) => Surface | null;
+  render: (samples: Surface, layout: TriadGrid, sigma: number, stages: Stages) => Surface | null;
 };
 
 export function fitsLimits(limits: GlLimits, sizes: readonly number[]): boolean {
@@ -152,7 +152,7 @@ function drawTriads(state: State, samples: WebGLTexture, layout: TriadGrid, stag
   gl.uniform1f(at("pitch"), layout.pitch);
   gl.uniform2i(at("grid"), layout.columns, layout.rows);
   gl.uniform2i(at("sampleSize"), layout.sampleColumns, layout.sampleRows);
-  gl.uniform1i(at("toned"), stages.tone ? 1 : 0);
+  gl.uniform1i(at("applyTone"), stages.tone ? 1 : 0);
   gl.uniformMatrix3fv(at("forwardTilt"), true, new Float32Array(forward));
   gl.uniformMatrix3fv(at("inverseTilt"), true, new Float32Array(invertHomography(forward)));
   draw(state, state.targets[0]);
@@ -186,7 +186,7 @@ function renderGl(
   const { gl, surface } = state;
   const sizes = [layout.width, layout.height, layout.sampleColumns, layout.sampleRows];
   if (state.lost || gl.isContextLost() || !fitsLimits(state.limits, sizes)) return null;
-  const key = JSON.stringify([layout, sigma, stagesKey(stages)]);
+  const key = JSON.stringify([layout, sigma, triadPaintKey(stages)]);
   if (state.shown?.samples === samples && state.shown.key === key) return surface;
   state.shown = undefined;
   resize(state, layout.width, layout.height);
@@ -215,7 +215,6 @@ export function createTriadGl(createSurface: CreateSurface): TriadGl | null {
     state.lost = true;
   });
   return {
-    render: (samples, layout, sigma, stages = ALL_STAGES) =>
-      renderGl(state, samples, layout, sigma, stages),
+    render: (samples, layout, sigma, stages) => renderGl(state, samples, layout, sigma, stages),
   };
 }

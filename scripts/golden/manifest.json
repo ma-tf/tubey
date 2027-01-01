@@ -594,7 +594,7 @@
       "width": 960,
       "height": 720,
       "sha256": "3610a4916896b54c563409acdc6b0024f470d49c18c58ad4a51b60a1a9d698f4",
-      "path": "cpu-unlit"
+      "path": "cpu-no-glow"
     },
     "direct/small/cpu/grain/export-960x720@3.6/without-grain": {
       "width": 960,
@@ -606,7 +606,7 @@
       "width": 960,
       "height": 720,
       "sha256": "9d404887f535869e6d79fe22ce310627857fd98347c916ecbaab1bf03bebf69f",
-      "path": "cpu-unlit"
+      "path": "cpu-no-glow"
     },
     "direct/small/cpu/grain/export-960x720@3.6/without-tilt": {
       "width": 960,
@@ -666,7 +666,7 @@
       "width": 960,
       "height": 720,
       "sha256": "62a27babb5d0564a30e6903f9cd5aef531c6e7db02b4ceb7d43fbe6717078a1c",
-      "path": "gl-unlit"
+      "path": "gl-no-glow"
     },
     "direct/small/gl/grain/export-960x720@3.6/without-grain": {
       "width": 960,
@@ -678,7 +678,7 @@
       "width": 960,
       "height": 720,
       "sha256": "6868070455e6a2227297fa75629d38faa7784e1457eb3d77a1e049c751e255ac",
-      "path": "gl-unlit"
+      "path": "gl-no-glow"
     },
     "direct/small/gl/grain/export-960x720@3.6/without-tilt": {
       "width": 960,

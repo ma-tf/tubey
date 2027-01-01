@@ -42,8 +42,8 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 - `src/assets/examples/` — gallery images, with sources in `CREDITS.md`
 - `scripts/linter-rules/` — custom Oxlint rules
 - `GLOSSARY.md` — the domain terms (Source, Still, Video, Frame, Screen,
-  Export, Effect, Stage); use them in code, tests, commits and docs. UI copy keeps plain
-  words ("image", "video", "frame")
+  Export, Effect, Stage); use them in code, tests, commits and docs. UI copy
+  keeps plain words ("image", "video", "frame")
 - `docs/adr/` — architecture decision records
 
 Video runs only in the worker, through WebCodecs. It has no main-thread

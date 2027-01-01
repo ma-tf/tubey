@@ -1,4 +1,4 @@
-import { withoutStages } from "@features/tube/stages";
+import { ALL_STAGES } from "@features/tube/stages";
 
 import type { Case, Step } from "#golden/cases.ts";
 import type { Client, Pixels } from "#golden/pipeline.ts";
@@ -16,6 +16,7 @@ import {
   readPixels,
   renderDirect,
   triadsDirect,
+  withoutStages,
 } from "#golden/pipeline.ts";
 import {
   countersSince,
@@ -112,14 +113,13 @@ const runDirect: Runner<"direct"> = async (entry, keep) => {
   const gl = entry.gl ? pageGl() : null;
   setFaults(entry.faults ?? {});
   const before = readCounters();
-  const stages = entry.without && withoutStages(entry.without);
   const rendering = renderDirect({
     source,
     grain,
     size: entry.size,
     readback,
     gl,
-    ...(stages && { stages }),
+    stages: withoutStages(entry.without ?? []),
     ...(entry.grainSeed !== undefined && { grainSeed: entry.grainSeed }),
   });
   if (entry.fails !== undefined) return expectFailure(entry.id, entry.fails, rendering);
@@ -142,7 +142,7 @@ const runTriads: Runner<"triads"> = async (entry, keep) => {
 const runEncode: Runner<"encode"> = async (entry, keep) => {
   const source = await decoded(entry.source);
   const options = { source, grain: await loadGrain(), size: entry.size, readback: true };
-  const target = await renderDirect({ ...options, gl: pageGl() });
+  const target = await renderDirect({ ...options, gl: pageGl(), stages: ALL_STAGES });
   const blob = await encodeSurface(target, entry.format);
   if (!blob) throw new Error(`${entry.format} could not be encoded`);
   await keep({ id: entry.id, kind: "bytes", width: target.width, height: target.height }, blob);
@@ -163,8 +163,10 @@ async function draw(
   keep: Keep,
 ) {
   const before = await client.counters();
-  if (step.do === "render") client.send({ type: "render", job, size: step.size });
-  else client.send({ type: "export", job, size: step.size, format: "image/png" });
+  if (step.do === "render")
+    client.send({ type: "render", job, size: step.size, stages: ALL_STAGES });
+  else
+    client.send({ type: "export", job, size: step.size, format: "image/png", stages: ALL_STAGES });
   const reply = await client.reply(job);
   const after = await client.counters();
   if (step.path) {

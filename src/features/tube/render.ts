@@ -4,7 +4,6 @@ import type { CreateSurface, Size, Surface } from "@features/tube/surface";
 
 import { applyGlass } from "@features/tube/glass";
 import { SOURCE_CELL } from "@features/tube/layout";
-import { ALL_STAGES } from "@features/tube/stages";
 import { context2d, isOffscreen } from "@features/tube/surface";
 import { paintTriads } from "@features/tube/triads";
 
@@ -38,7 +37,7 @@ export type RenderInput = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
-  stages?: Stages | undefined;
+  stages: Stages;
   grainSeed?: number | undefined;
 };
 
@@ -51,7 +50,7 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   const width = input.picture.width * COMPOSITION_SCALE;
   const height = input.picture.height * COMPOSITION_SCALE;
   const flat = input.createSurface(1, 1);
-  const stages = input.stages ?? ALL_STAGES;
+  const { stages } = input;
   const gl = input.readback && cpuExport(input.width, input.height) ? null : input.gl;
   const painted = await paintTriads(flat, {
     gl,

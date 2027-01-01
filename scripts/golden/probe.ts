@@ -2,7 +2,7 @@ export type Counters = { glDraws: number; arcs: number; imagePuts: number; filte
 
 export type Faults = { gl?: boolean; filter?: boolean; grain?: boolean };
 
-export type PathName = "gl" | "gl-unlit" | "cached" | "cpu" | "cpu-unlit" | "cpu-scaled";
+export type PathName = "gl" | "gl-no-glow" | "cached" | "cpu" | "cpu-no-glow" | "cpu-scaled";
 
 export type ProbeRequest =
   | { probe: "faults"; faults: Faults }
@@ -89,9 +89,9 @@ export function countersSince(before: Counters, after: Counters): Counters {
 export function observedPath(used: Counters): PathName | "unknown" {
   const { glDraws, arcs, imagePuts, filterGlows } = used;
   if (glDraws === 4 && arcs === 0 && imagePuts === 0 && filterGlows === 0) return "gl";
-  if (glDraws === 2 && arcs === 0 && imagePuts === 0 && filterGlows === 0) return "gl-unlit";
+  if (glDraws === 2 && arcs === 0 && imagePuts === 0 && filterGlows === 0) return "gl-no-glow";
   if (glDraws === 0 && arcs === 0 && imagePuts === 0 && filterGlows === 0) return "cached";
-  if (glDraws === 0 && arcs > 0 && imagePuts === 0 && filterGlows === 0) return "cpu-unlit";
+  if (glDraws === 0 && arcs > 0 && imagePuts === 0 && filterGlows === 0) return "cpu-no-glow";
   if (glDraws === 0 && imagePuts === 0 && filterGlows === 1) return "cpu";
   if (glDraws === 0 && imagePuts === 1 && filterGlows === 0) return "cpu-scaled";
   return "unknown";

@@ -9,23 +9,23 @@ import { startServer } from "#golden/server.ts";
 
 export type BenchOptions = { gl: GlMode[]; filter: string; iterations: number; save: boolean };
 
-type Stages = Record<string, number>;
+type Timings = Record<string, number>;
 
 type Raw = {
   source: string;
   size: { width: number; height: number; unit: number };
   mode: string;
   path: string;
-  cold: Stages;
-  fresh: Stages[];
-  repeat: Stages[];
-  passes: Stages[];
-  workerCold: Stages;
-  workerWarm?: Stages;
-  worker: Stages[];
+  cold: Timings;
+  fresh: Timings[];
+  repeat: Timings[];
+  passes: Timings[];
+  workerCold: Timings;
+  workerWarm?: Timings;
+  worker: Timings[];
 };
 
-type Summary = { median: Stages; min: Stages; runs: number };
+type Summary = { median: Timings; min: Timings; runs: number };
 
 type Result = Omit<Raw, "fresh" | "repeat" | "passes" | "worker"> & {
   fresh: Summary;
@@ -59,7 +59,7 @@ function median(values: number[]): number {
   return ordered.length % 2 === 1 ? upper : ((ordered[middle - 1] ?? upper) + upper) / 2;
 }
 
-function summarise(runs: Stages[]): Summary {
+function summarise(runs: Timings[]): Summary {
   const names = Object.keys(runs[0] ?? {});
   const column = (name: string) => runs.map((run) => run[name] ?? 0);
   return {
@@ -69,8 +69,8 @@ function summarise(runs: Stages[]): Summary {
   };
 }
 
-function rounded(stages: Stages): Stages {
-  return Object.fromEntries(Object.entries(stages).map(([name, value]) => [name, round(value)]));
+function rounded(timings: Timings): Timings {
+  return Object.fromEntries(Object.entries(timings).map(([name, value]) => [name, round(value)]));
 }
 
 function commit(): string {
@@ -88,17 +88,17 @@ function printResult(name: string, result: Result, before: Result | undefined) {
     `\n${name}: ${result.source} to ${size.width}x${size.height} (${result.mode}, ${result.path} path), ms`,
   );
   console.log(
-    `  ${"stage".padEnd(14)}${["cold", "fresh med", "fresh min", "repeat med", "repeat min"].map((title) => title.padStart(10)).join(" ")}`,
+    `  ${"phase".padEnd(14)}${["cold", "fresh med", "fresh min", "repeat med", "repeat min"].map((title) => title.padStart(10)).join(" ")}`,
   );
-  for (const stage of Object.keys(cold))
+  for (const phase of Object.keys(cold))
     console.log(
-      `  ${stage.padEnd(14)}${[cold[stage], fresh.median[stage], fresh.min[stage], repeat.median[stage], repeat.min[stage]].map(cell).join(" ")}`,
+      `  ${phase.padEnd(14)}${[cold[phase], fresh.median[phase], fresh.min[phase], repeat.median[phase], repeat.min[phase]].map(cell).join(" ")}`,
     );
-  for (const stage of Object.keys(passes.median).filter(
+  for (const phase of Object.keys(passes.median).filter(
     (key) => key.startsWith("gl") && key !== "gl",
   ))
     console.log(
-      `  ${stage.padEnd(14)}${cell(undefined)} ${cell(passes.median[stage])} ${cell(passes.min[stage])}`,
+      `  ${phase.padEnd(14)}${cell(undefined)} ${cell(passes.median[phase])} ${cell(passes.min[phase])}`,
     );
   if (workerCold["draw"] !== undefined)
     console.log(
