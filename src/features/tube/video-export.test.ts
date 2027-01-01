@@ -1,10 +1,13 @@
 import {
   VIDEO_FORMATS,
   chooseVideoFormat,
+  conversionTiming,
   evenSize,
+  exportSound,
   maxVideoExport,
   rememberFormats,
   timeRemaining,
+  treatedTrackOptions,
   videoBitrate,
   videoChoices,
   videoFormatFor,
@@ -206,5 +209,45 @@ describe("timeRemaining", () => {
 
   it("has nothing left once the Export is complete", () => {
     expect(timeRemaining(first, { at: 9000, frames: 21, progress: 1 })).toBe(0);
+  });
+});
+
+describe("exportSound", () => {
+  it("says nothing of sound for a Video that has none", () => {
+    expect(exportSound(null)).toBeUndefined();
+  });
+
+  it("is copied when the Export keeps the Video's own audio packets", () => {
+    expect(exportSound({ kept: true, copied: true })).toBe("copied");
+  });
+
+  it("is re-encoded when the Export keeps the sound but not its packets", () => {
+    expect(exportSound({ kept: true, copied: false })).toBe("re-encoded");
+  });
+
+  it("is dropped when the Export has no audio track", () => {
+    expect(exportSound({ kept: false, copied: false })).toBe("dropped");
+    expect(exportSound({ kept: false, copied: true })).toBe("dropped");
+  });
+});
+
+describe("conversionTiming", () => {
+  it("trims from zero, so no Frame's timestamp is shifted", () => {
+    expect(conversionTiming()).toEqual({ trim: { start: 0 } });
+  });
+});
+
+describe("treatedTrackOptions", () => {
+  it("re-encodes every Frame at the Export size in the chosen codec", () => {
+    expect(treatedTrackOptions("vp9", { width: 428, height: 240 })).toEqual({
+      codec: "vp9",
+      forceTranscode: true,
+      processedWidth: 428,
+      processedHeight: 240,
+    });
+  });
+
+  it("fixes no frame rate, so a variable frame rate keeps its timestamps", () => {
+    expect(treatedTrackOptions("avc", { width: 2, height: 2 })).not.toHaveProperty("frameRate");
   });
 });

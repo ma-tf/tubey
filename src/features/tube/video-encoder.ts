@@ -1,9 +1,15 @@
-import type { ExportSound, ExportVideo, ProbeVideo } from "@features/tube/video-export";
+import type { ExportVideo, ProbeVideo } from "@features/tube/video-export";
 import type { InputVideoTrack, StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
-import { PRESENTATION_START } from "@features/tube/video";
-import { chooseVideoFormat, rememberFormats, videoBitrate } from "@features/tube/video-export";
+import {
+  chooseVideoFormat,
+  conversionTiming,
+  exportSound,
+  rememberFormats,
+  treatedTrackOptions,
+  videoBitrate,
+} from "@features/tube/video-export";
 import { openVideoInput } from "@features/tube/video-input";
 import {
   Conversion,
@@ -104,16 +110,13 @@ export const exportVideoFile: ExportVideo = async ({
       input,
       output,
       showWarnings: false,
-      trim: { start: PRESENTATION_START },
+      ...conversionTiming(),
       audio: (candidate) => (candidate.id === audio?.id ? {} : { discard: true }),
       video: (candidate) =>
         candidate.id === track.id
           ? {
-              codec: format.codec,
+              ...treatedTrackOptions(format.codec, size),
               quality,
-              forceTranscode: true,
-              processedWidth: size.width,
-              processedHeight: size.height,
               process: (sample) => {
                 if (surface.width !== sample.displayWidth) surface.width = sample.displayWidth;
                 if (surface.height !== sample.displayHeight) surface.height = sample.displayHeight;
@@ -124,9 +127,12 @@ export const exportVideoFile: ExportVideo = async ({
           : { discard: true },
     });
     if (!conversion.isValid) throw new Error("This video cannot be exported in this browser");
-    const kept = conversion.utilizedTracks.some((used) => used.id === audio?.id);
-    const copied = output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource);
-    const sound: ExportSound = kept ? (copied ? "copied" : "re-encoded") : "dropped";
+    const sound = exportSound(
+      audio && {
+        kept: conversion.utilizedTracks.some((used) => used.id === audio.id),
+        copied: output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource),
+      },
+    );
     const cancel = () => void conversion.cancel().catch(() => undefined);
     signal.addEventListener("abort", cancel);
     conversion.onProgress = onProgress;
@@ -136,7 +142,7 @@ export const exportVideoFile: ExportVideo = async ({
     } finally {
       signal.removeEventListener("abort", cancel);
     }
-    return audio ? { ...format, sound } : format;
+    return sound ? { ...format, sound } : format;
   } finally {
     input.dispose();
   }

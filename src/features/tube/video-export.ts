@@ -2,6 +2,7 @@ import type { ExportSize } from "@features/tube/limits";
 import type { Surface } from "@features/tube/surface";
 
 import { RESOLUTIONS, exportSize, type Resolution } from "@features/tube/render";
+import { PRESENTATION_START } from "@features/tube/video";
 
 export const VIDEO_FORMATS = [
   { type: "video/mp4", extension: "mp4", codec: "avc" },
@@ -36,6 +37,27 @@ export type VideoExportJob = {
 export type ExportSound = "copied" | "re-encoded" | "dropped";
 
 export type VideoExportResult = VideoFormat & { sound?: ExportSound };
+
+export function exportSound(
+  audio: { kept: boolean; copied: boolean } | null,
+): ExportSound | undefined {
+  if (!audio) return undefined;
+  if (!audio.kept) return "dropped";
+  return audio.copied ? "copied" : "re-encoded";
+}
+
+export function conversionTiming() {
+  return { trim: { start: PRESENTATION_START } };
+}
+
+export function treatedTrackOptions(codec: VideoCodecName, size: ExportSize) {
+  return {
+    codec,
+    forceTranscode: true,
+    processedWidth: size.width,
+    processedHeight: size.height,
+  };
+}
 
 export type ExportVideo = (job: VideoExportJob) => Promise<VideoExportResult>;
 
