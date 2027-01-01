@@ -1163,6 +1163,14 @@ describe("createRenderer cleaning up after a Video Export", () => {
     expect(events).toEqual(["remove export-1"]);
   });
 
+  it("deletes the temporary file when a cancel arrives after the Export is posted", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ type: "cancel", job: 3 });
+
+    expect(events).toEqual(["remove export-1"]);
+  });
+
   it("deletes the temporary file only once", async () => {
     const { handle, events } = await exportedVideo();
 

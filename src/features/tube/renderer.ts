@@ -280,6 +280,7 @@ export function createRenderer(deps: RendererDeps) {
   const cancel = (job: number) => {
     jobs.begin("export", job);
     exportAbort?.abort();
+    return discardKept();
   };
 
   const clear = (job: number) => {
@@ -327,8 +328,7 @@ export function createRenderer(deps: RendererDeps) {
       case "probe-video":
         return probe(request.job, request.size);
       case "cancel":
-        cancel(request.job);
-        return Promise.resolve();
+        return cancel(request.job);
       case "clear":
         return run("screen", request.job, () => clear(request.job));
     }
