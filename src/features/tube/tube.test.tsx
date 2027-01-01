@@ -565,13 +565,33 @@ describe("TubeWorkbench", () => {
     expect(container.textContent).not.toContain("This browser can’t save videos.");
   });
 
-  it("moves a Video to the largest size the encoder accepts when it rejects 1×", () => {
+  it("exports a Video at the largest size the encoder accepts when it rejects 1×", () => {
     openVideo();
-
     answer((size) => size.width <= 20);
 
-    expect(trigger()?.textContent).toBe("Compact (0.5×)");
-    expect(saveVideo()).toMatchObject({ size: { width: 20, height: 16 } });
+    const item = videoItem();
+    act(() => item?.click());
+
+    expect(item?.textContent).toBe("Save video (20 × 16)");
+    expect(sent.find((request) => request.type === "export-video")).toMatchObject({
+      size: { width: 20, height: 16 },
+    });
+  });
+
+  it("still saves a Frame at 1× when the encoder rejects that size for a Video", () => {
+    openVideo();
+    answer((size) => size.width <= 20);
+    settle();
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    act(() => items.find((item) => item.textContent === "PNG")?.click());
+
+    expect(trigger()?.textContent).toBe("Downsampled (1×)");
+    expect(sent.find((request) => request.type === "export")).toMatchObject({
+      size: { width: 40, height: 30 },
+    });
   });
 
   it("stays at 1× when the encoder rejects every size", () => {

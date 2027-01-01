@@ -425,13 +425,12 @@ export function useTube() {
   const options = useExportOptions(source);
   const { formats, maxExport, setResolution } = options;
   const choices = useVideoChoices(source, maxExport, renderer);
-  const resolution =
-    choices && !options.chosen
-      ? acceptedResolution(choices, options.resolution)
-      : options.resolution;
+  const { resolution } = options;
+  const videoResolution =
+    choices && !options.chosen ? acceptedResolution(choices, resolution) : resolution;
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
   const saveVideo = () => {
-    const choice = choices?.find(({ id }) => id === resolution.id);
+    const choice = choices?.find(({ id }) => id === videoResolution.id);
     if (!choice?.available) return;
     const { size } = choice;
     releaseDownload();
@@ -461,6 +460,7 @@ export function useTube() {
     exporting,
     formats,
     resolution,
+    videoResolution,
     error,
     warm: renderer.warm,
     onResolutionChange: setResolution,

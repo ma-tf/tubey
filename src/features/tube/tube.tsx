@@ -160,6 +160,7 @@ export function TubeScreen({
   exporting,
   formats,
   resolution,
+  videoResolution = resolution,
   onResolutionChange,
   onSeek,
   onSave,
@@ -181,6 +182,7 @@ export function TubeScreen({
   exporting?: ExportProgress | null | undefined;
   formats: readonly ImageType[];
   resolution: Resolution;
+  videoResolution?: Resolution | undefined;
   onResolutionChange: (resolution: Resolution) => void;
   onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
@@ -189,14 +191,16 @@ export function TubeScreen({
   onClear: () => void;
 }) {
   const video = source?.kind === "video";
-  const videoChoice = videoChoices?.find((choice) => choice.id === resolution.id);
+  const videoChoice = videoChoices?.find((choice) => choice.id === videoResolution.id);
   const videoFits = videoChoice ? videoChoice.available : true;
   const largestExport = videoChoices ? maxVideoExport(videoChoices) : maxExport;
   const videoLabel = videoUnsupported
     ? "Save video (not supported)"
     : videoFits === false
       ? "Save video (too large)"
-      : "Save video";
+      : videoChoice && videoResolution.id !== resolution.id
+        ? `Save video (${videoChoice.size.width} × ${videoChoice.size.height})`
+        : "Save video";
   const awaited = video && rendering;
   const pictureItems = FORMATS.map(({ type, label }) => {
     const supported = formats.includes(type);
