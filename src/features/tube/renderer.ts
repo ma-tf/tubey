@@ -278,6 +278,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const cancel = (job: number) => {
     jobs.begin("export", job);
+    if (!jobs.isCurrent("export", job)) return Promise.resolve();
     exportAbort?.abort();
     return discardKept();
   };

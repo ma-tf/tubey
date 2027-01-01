@@ -1083,14 +1083,25 @@ describe("createRenderer exporting a Video", () => {
   });
 
   it("leaves a later Export running when an older one is cancelled late", async () => {
+    const gate = deferred();
     const { exportVideo, started } = exporter();
-    const { handle, replies } = await loadedVideo({ exportVideo });
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo,
+      render: async () => {
+        await gate.promise;
+        return true;
+      },
+    });
 
-    await handle({ type: "cancel", job: 2 });
-    await handle({ ...savedVideo, job: 3 });
+    const saving = handle({ ...savedVideo, job: 4 });
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+    await handle({ type: "cancel", job: 3 });
+    gate.resolve();
+    await saving;
 
     expect(started[0]?.signal.aborted).toBe(false);
-    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 3 });
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 4 });
+    expect(events).not.toContain("remove export-1");
   });
 
   it("fails without creating a file when the Source is a Still", async () => {
