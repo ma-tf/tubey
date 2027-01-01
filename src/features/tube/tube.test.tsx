@@ -209,6 +209,97 @@ describe("TubeWorkbench", () => {
     expect(alert()).toBeUndefined();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const loadVideo = () => {
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+  };
+  const saveVideo = () => {
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    act(() => items.find((item) => item.textContent === "Save video")?.click());
+    return sent.find((request) => request.type === "export-video");
+  };
+  const buttons = () => Array.from(container.querySelectorAll("button"), (b) => b.textContent);
+
+  it("asks for the whole Video at the size of the Source and shows a saving state", () => {
+    loadVideo();
+
+    const request = saveVideo();
+
+    expect(request).toMatchObject({ size: { width: 40, height: 30 } });
+    expect(buttons()).toContain("Saving…");
+  });
+
+  it("downloads the exported Video under the name of the Source", () => {
+    const downloads: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download);
+    });
+    loadVideo();
+    const request = saveVideo();
+
+    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/webm" }) });
+
+    expect(downloads).toEqual(["holiday-tube.webm"]);
+    expect(buttons()).toContain("Save as");
+  });
+
+  it("keeps the exported Video's address alive until the next download", () => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    const create = vi.spyOn(URL, "createObjectURL");
+    const finish = () => {
+      const request = saveVideo();
+      sent.length = 0;
+      reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+      vi.advanceTimersByTime(60_000);
+    };
+    loadVideo();
+
+    finish();
+    const first = create.mock.results.at(-1)?.value;
+    expect(revoke).not.toHaveBeenCalledWith(first);
+    finish();
+    expect(revoke).toHaveBeenCalledWith(first);
+  });
+
+  it("shows an error when the Video Export fails", () => {
+    loadVideo();
+    const request = saveVideo();
+
+    reply({ type: "failed", job: request?.job, kind: "export", message: "no" });
+
+    expect(alert()).toBe("The image couldn’t be saved. Try again or choose another format.");
+    expect(buttons()).toContain("Save as");
+  });
+
+  it("does not offer Save video for a Still", () => {
+    workbench();
+    choose(new File(["p"], "cat.png", { type: "image/png" }));
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    expect(saveVideo()).toBeUndefined();
+  });
+
   it.each([
     ["unsupported here", "unsupported", "This browser can’t open videos. Images still work."],
     [
@@ -485,6 +576,19 @@ describe("TubeScreen", () => {
     expect(onSave).not.toHaveBeenCalled();
     act(() => items[2]?.click());
     expect(onSave).toHaveBeenCalledWith("image/webp");
+  });
+
+  it("offers Save video first when the Source is a Video", () => {
+    const onSaveVideo = vi.fn();
+    screen({ onSaveVideo });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
+    expect(items[0]?.textContent).toBe("Save video");
+    act(() => items[0]?.click());
+    expect(onSaveVideo).toHaveBeenCalledOnce();
   });
 
   it("marks the screen busy while it renders", () => {

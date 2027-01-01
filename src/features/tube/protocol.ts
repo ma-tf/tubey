@@ -14,6 +14,7 @@ export type TubeRequest =
   | { type: "load"; job: number; file: Blob }
   | { type: "render"; job: number; size: RenderSize }
   | { type: "export"; job: number; size: RenderSize; format: ImageType }
+  | { type: "export-video"; job: number; size: RenderSize }
   | { type: "clear"; job: number };
 
 export type TubeReply =

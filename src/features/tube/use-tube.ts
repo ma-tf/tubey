@@ -25,6 +25,7 @@ import {
 } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
+import { videoFormatFor } from "@features/tube/video-export";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const RESIZE_DELAY = 150;
@@ -39,15 +40,19 @@ export function baseName(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "image";
 }
 
-function downloadBlob(blob: Blob, name: string) {
+let heldUrl: string | undefined;
+
+function downloadBlob(blob: Blob, name: string, hold = false) {
   const url = URL.createObjectURL(blob);
+  if (heldUrl) URL.revokeObjectURL(heldUrl);
+  heldUrl = hold ? url : undefined;
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  if (!hold) window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function availableSpace(canvas: HTMLCanvasElement) {
@@ -151,8 +156,9 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           settleRender();
         } else if (reply.type === "exported") {
           setSaving(false);
-          const { extension } = formatFor(reply.blob.type);
-          downloadBlob(reply.blob, `${fileNameRef.current}-tube.${extension}`);
+          const video = videoFormatFor(reply.blob.type);
+          const { extension } = video ?? formatFor(reply.blob.type);
+          downloadBlob(reply.blob, `${fileNameRef.current}-tube.${extension}`, Boolean(video));
         } else {
           if (reply.kind === "screen") settleRender();
           else setSaving(false);
@@ -264,6 +270,17 @@ export function useTube() {
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
+  const saveVideo = () => {
+    if (!source) return;
+    const size = exportSize(source.width, source.height, 1);
+    setSaving(true);
+    setError(null);
+    send({
+      type: "export-video",
+      job: jobs.next("export"),
+      size: { ...size, unit: size.width / displayWidthRef.current },
+    });
+  };
 
   return {
     canvasRef,
@@ -291,6 +308,7 @@ export function useTube() {
       setSaving(false);
       setError(null);
     },
+    onSaveVideo: source?.kind === "video" ? saveVideo : undefined,
     onSave: (format: ImageType) => {
       if (!source) return;
       const size = exportSize(source.width, source.height, resolution.scale);

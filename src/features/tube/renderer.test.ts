@@ -3,7 +3,9 @@ import type { RenderInput } from "@features/tube/render";
 import type { RendererDeps } from "@features/tube/renderer";
 import type { Surface } from "@features/tube/surface";
 import type { OpenedVideo } from "@features/tube/video";
+import type { ExportFiles, ExportVideo, VideoExport } from "@features/tube/video-export";
 
+import { SizeError } from "@features/tube/render";
 import { createRenderer } from "@features/tube/renderer";
 import { VideoError } from "@features/tube/video";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -495,6 +497,196 @@ describe("createRenderer", () => {
     const { handle, replies } = await loaded({ toBlob: async () => null });
 
     await handle(exported);
+
+    expect(replies.at(-1)).toMatchObject(failed);
+  });
+});
+
+function store() {
+  const events: string[] = [];
+  const saved = new Blob(["video"], { type: "video/mp4" });
+  const files: ExportFiles = {
+    create: async () => {
+      events.push("create");
+      return { name: "export-1", write: vi.fn(), close: () => events.push("close") };
+    },
+    file: async (name, type) => {
+      events.push(`file ${name} ${type}`);
+      return saved;
+    },
+    remove: async (name) => {
+      events.push(`remove ${name}`);
+    },
+  };
+  return { files, events, saved };
+}
+
+function exporter(count = 3) {
+  const closed: number[] = [];
+  const frames = Array.from(
+    { length: count },
+    (_, index) => ({ width: 40, height: 30, close: () => closed.push(index) }) as ImageBitmap,
+  );
+  const treated: Surface[] = [];
+  const started: VideoExport[] = [];
+  const exportVideo: ExportVideo = async (job) => {
+    started.push(job);
+    for (const frame of frames) treated.push(await job.treat(frame));
+    return { type: "video/mp4", extension: "mp4", codec: "avc" };
+  };
+  return { exportVideo, frames, treated, started, closed };
+}
+
+async function loadedVideo(overrides: Partial<RendererDeps> = {}) {
+  const source = video();
+  const saving = store();
+  const made = setup({ openVideo: source.openVideo, files: saving.files, ...overrides });
+  const canvas = surface();
+  await made.handle({ type: "attach", canvas });
+  await made.handle({ type: "load", job: 1, file: clip });
+  return { ...made, ...saving, canvas, screenFrames: source.frames };
+}
+
+const savedVideo = { type: "export-video", job: 2, size } as const;
+
+describe("createRenderer exporting a Video", () => {
+  it("treats every Frame in order and posts the finished file", async () => {
+    const { exportVideo, frames, treated, started } = exporter();
+    const { handle, replies, render, saved, events } = await loadedVideo({ exportVideo });
+
+    await handle(savedVideo);
+
+    expect(started).toEqual([
+      expect.objectContaining({ source: clip, size: { width: 30, height: 20 } }),
+    ]);
+    expect(render.mock.calls.map(([, input]) => input.picture)).toEqual(frames);
+    expect(render.mock.calls.map(([target]) => target)).toEqual(treated);
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved });
+    expect(events).toEqual(["create", "close", "file export-1 video/mp4"]);
+  });
+
+  it("renders each Frame at the Export size, rounded to even sides", async () => {
+    const { exportVideo, started } = exporter(1);
+    const { handle, render } = await loadedVideo({ exportVideo });
+
+    await handle({ ...savedVideo, size: { width: 41, height: 31, unit: 2 } });
+
+    expect(started[0]?.size).toEqual({ width: 42, height: 32 });
+    expect(render.mock.calls[0]?.[1]).toMatchObject({
+      width: 42,
+      height: 32,
+      unit: 2,
+      readback: true,
+    });
+  });
+
+  it("closes each Frame once it is treated", async () => {
+    const { exportVideo, closed } = exporter();
+    const seen: number[] = [];
+    const { handle } = await loadedVideo({
+      exportVideo,
+      render: async () => {
+        seen.push(closed.length);
+        return true;
+      },
+    });
+
+    await handle(savedVideo);
+
+    expect(seen).toEqual([0, 1, 2]);
+    expect(closed).toEqual([0, 1, 2]);
+  });
+
+  it("keeps the Screen on its own Frame while and after exporting", async () => {
+    const { exportVideo } = exporter();
+    const { handle, render, canvas, screenFrames } = await loadedVideo({ exportVideo });
+
+    await handle(savedVideo);
+    await handle({ type: "render", job: 3, size });
+
+    expect(render.mock.calls.at(-1)).toEqual([
+      canvas,
+      expect.objectContaining({ picture: screenFrames[0] }),
+    ]);
+  });
+
+  it("deletes the temporary file at once when the Export fails", async () => {
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo: async () => {
+        throw new Error("The encoder stopped");
+      },
+    });
+
+    await handle(savedVideo);
+
+    expect(replies.at(-1)).toEqual({ ...failed, message: "The encoder stopped" });
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+  });
+
+  it("fails and deletes the temporary file when a Frame does not render", async () => {
+    const { exportVideo } = exporter();
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo,
+      render: async () => false,
+    });
+
+    await handle(savedVideo);
+
+    expect(replies.at(-1)).toMatchObject(failed);
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+  });
+
+  it("reports a size the encoder rejects as a size failure", async () => {
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo: async () => {
+        throw new SizeError("No encoder accepts this size");
+      },
+    });
+
+    await handle(savedVideo);
+
+    expect(replies.at(-1)).toMatchObject({ ...failed, reason: "size" });
+    expect(events).toContain("remove export-1");
+  });
+
+  it("stops and deletes the temporary file when the Source is cleared mid-Export", async () => {
+    const gate = deferred();
+    const { exportVideo, treated } = exporter();
+    const { handle, replies, events } = await loadedVideo({
+      exportVideo,
+      render: async () => {
+        await gate.promise;
+        return true;
+      },
+    });
+
+    const saving = handle(savedVideo);
+    await handle({ type: "clear", job: 3 });
+    gate.resolve();
+    await saving;
+
+    expect(treated).toEqual([]);
+    expect(replies).toHaveLength(1);
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+  });
+
+  it("fails without creating a file when the Source is a Still", async () => {
+    const saving = store();
+    const { handle, replies } = await loaded({
+      exportVideo: exporter().exportVideo,
+      files: saving.files,
+    });
+
+    await handle(savedVideo);
+
+    expect(replies.at(-1)).toMatchObject(failed);
+    expect(saving.events).toEqual([]);
+  });
+
+  it("fails where Video Export is not available", async () => {
+    const { handle, replies } = await loadedVideo();
+
+    await handle(savedVideo);
 
     expect(replies.at(-1)).toMatchObject(failed);
   });

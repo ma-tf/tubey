@@ -1,6 +1,8 @@
 import type { TubeRequest } from "@features/tube/protocol";
 import type { OpenVideo } from "@features/tube/video";
+import type { ExportVideo } from "@features/tube/video-export";
 
+import { exportFiles } from "@features/tube/export-files";
 import { createTubeRenderer } from "@features/tube/renderer";
 import { offscreenSurface } from "@features/tube/surface";
 import { VideoError } from "@features/tube/video";
@@ -12,7 +14,17 @@ const openVideo: OpenVideo = async (file) => {
   return openVideoFile(file);
 };
 
-const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, openVideo);
+const exportVideo: ExportVideo = async (job) => {
+  if (typeof VideoEncoder === "undefined")
+    throw new Error("This browser has no WebCodecs video encoder");
+  const { exportVideoFile } = await import("@features/tube/video-encoder");
+  return exportVideoFile(job);
+};
+
+const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, openVideo, {
+  exportVideo,
+  files: exportFiles,
+});
 
 addEventListener("message", (event: MessageEvent<TubeRequest>) => {
   void handle(event.data);

@@ -106,6 +106,7 @@ export function TubeScreen({
   resolution,
   onResolutionChange,
   onSave,
+  onSaveVideo,
   onClear,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
@@ -119,6 +120,7 @@ export function TubeScreen({
   resolution: Resolution;
   onResolutionChange: (resolution: Resolution) => void;
   onSave: (format: ImageType) => void;
+  onSaveVideo?: (() => void) | undefined;
   onClear: () => void;
 }) {
   return (
@@ -189,6 +191,7 @@ export function TubeScreen({
               <CaretDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
+              {onSaveVideo && <DropdownMenuItem onClick={onSaveVideo}>Save video</DropdownMenuItem>}
               {FORMATS.map(({ type, label }) => {
                 const supported = formats.includes(type);
                 return (
