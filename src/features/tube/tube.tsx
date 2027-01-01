@@ -1,5 +1,6 @@
 import type { ImageType } from "@features/tube/formats";
 import type { ExportSize } from "@features/tube/limits";
+import type { SourceKind } from "@features/tube/source";
 import type { ChangeEvent, DragEvent, RefObject } from "react";
 
 import { Button } from "@components/ui/button";
@@ -7,7 +8,9 @@ import { Card, CardContent, CardFooter } from "@components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -22,6 +25,7 @@ import {
 } from "@components/ui/empty";
 import {
   ImageComparison,
+  ImageComparisonCanvas,
   ImageComparisonImage,
   ImageComparisonSlider,
 } from "@components/ui/image-comparison";
@@ -94,35 +98,58 @@ export function TubeUpload({
   );
 }
 
+const SCRUB_STEP = 0.05;
+
+function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 export function TubeScreen({
   canvasRef,
+  untreatedRef,
   originalUrl,
   rendering,
   large,
   source,
+  position,
   maxExport,
   saving,
   formats,
   resolution,
   onResolutionChange,
+  onSeek,
   onSave,
   onSaveVideo,
   onClear,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  untreatedRef: RefObject<HTMLCanvasElement | null>;
   originalUrl: string | null;
   rendering: boolean;
   large: boolean;
-  source: ExportSize | null;
+  source: (ExportSize & { kind?: SourceKind }) | null;
+  position: { time: number; duration: number } | null;
   maxExport: ExportSize | null;
   saving: boolean;
   formats: readonly ImageType[];
   resolution: Resolution;
   onResolutionChange: (resolution: Resolution) => void;
+  onSeek: (time: number) => void;
   onSave: (format: ImageType) => void;
   onSaveVideo?: (() => void) | undefined;
   onClear: () => void;
 }) {
+  const video = source?.kind === "video";
+  const pictureItems = FORMATS.map(({ type, label }) => {
+    const supported = formats.includes(type);
+    return (
+      <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
+        {supported ? label : `${label} (not supported)`}
+      </DropdownMenuItem>
+    );
+  });
+
   return (
     <Card aria-busy={rendering}>
       <CardContent>
@@ -134,10 +161,33 @@ export function TubeScreen({
               aria-label="Post-processed version of the uploaded image"
               className="block"
             />
+            {video && <ImageComparisonCanvas ref={untreatedRef} label="Untreated frame" />}
+            {video && <ImageComparisonSlider label="Share of the untreated frame shown" />}
             {originalUrl && <ImageComparisonImage src={originalUrl} alt="Original image" />}
             {originalUrl && <ImageComparisonSlider label="Share of the original image shown" />}
           </ImageComparison>
         </div>
+        {position && (
+          <div
+            data-slot="tube-scrubber"
+            className="mt-3 flex items-center gap-3 text-xs text-muted-foreground tabular-nums"
+          >
+            <input
+              type="range"
+              className="min-w-0 flex-1 accent-primary"
+              min={0}
+              max={position.duration}
+              step={SCRUB_STEP}
+              value={position.time}
+              aria-label="Position in the video"
+              aria-valuetext={`${clock(position.time)} of ${clock(position.duration)}`}
+              onChange={(event) => onSeek(Number(event.target.value))}
+            />
+            <span>
+              {clock(position.time)} / {clock(position.duration)}
+            </span>
+          </div>
+        )}
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
             This is a large image, so it can take a while to process and save.
@@ -191,15 +241,15 @@ export function TubeScreen({
               <CaretDownIcon data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
+              {video ? (
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Save frame</DropdownMenuLabel>
+                  {pictureItems}
+                </DropdownMenuGroup>
+              ) : (
+                pictureItems
+              )}
               {onSaveVideo && <DropdownMenuItem onClick={onSaveVideo}>Save video</DropdownMenuItem>}
-              {FORMATS.map(({ type, label }) => {
-                const supported = formats.includes(type);
-                return (
-                  <DropdownMenuItem key={type} disabled={!supported} onClick={() => onSave(type)}>
-                    {supported ? label : `${label} (not supported)`}
-                  </DropdownMenuItem>
-                );
-              })}
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={onClear}>

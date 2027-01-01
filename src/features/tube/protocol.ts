@@ -10,9 +10,9 @@ export type FailureReason = "size" | VideoFailure;
 
 export type TubeRequest =
   | { type: "warm" }
-  | { type: "attach"; canvas: Surface }
+  | { type: "attach"; canvas: Surface; untreated?: Surface }
   | { type: "load"; job: number; file: Blob }
-  | { type: "render"; job: number; size: RenderSize }
+  | { type: "render"; job: number; size: RenderSize; time?: number }
   | { type: "export"; job: number; size: RenderSize; format: ImageType }
   | { type: "export-video"; job: number; size: RenderSize }
   | { type: "clear"; job: number };

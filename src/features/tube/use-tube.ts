@@ -1,7 +1,7 @@
 import type { ImageType } from "@features/tube/formats";
 import type { JobKind } from "@features/tube/jobs";
 import type { FailureReason, RenderSize, TubeRequest } from "@features/tube/protocol";
-import type { SourceInfo } from "@features/tube/source";
+import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
@@ -139,6 +139,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const transportRef = useRef<Transport | null>(null);
   const warmedRef = useRef<Transport | null>(null);
   const requestedKeyRef = useRef<string | null>(null);
+  const kindRef = useRef<SourceKind>("still");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
@@ -151,6 +152,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
         if (!jobs.isCurrent(replyKind(reply), reply.job)) return;
         if (reply.type === "loaded") {
           const { type: _type, ...loaded } = reply;
+          kindRef.current = loaded.kind;
           setSource(loaded);
         } else if (reply.type === "rendered") {
           settleRender();
@@ -158,7 +160,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           setSaving(false);
           const video = videoFormatFor(reply.blob.type);
           const { extension } = video ?? formatFor(reply.blob.type);
-          downloadBlob(reply.blob, `${fileNameRef.current}-tube.${extension}`, Boolean(video));
+          const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
+          downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`, Boolean(video));
         } else {
           if (reply.kind === "screen") settleRender();
           else setSaving(false);
@@ -209,27 +212,40 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
 
 function useScreenSync(
   jobs: Jobs,
-  { source, transportRef, requestedKeyRef }: ReturnType<typeof useRenderer>,
+  { source, transportRef, requestedKeyRef, renderedKey }: ReturnType<typeof useRenderer>,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const untreatedRef = useRef<HTMLCanvasElement>(null);
   const attachedRef = useRef<HTMLCanvasElement | null>(null);
   const displayWidthRef = useRef(1);
   const tick = useResizeTick();
-  const renderKey = source ? `${source.job}:${tick}` : null;
+  const sentLayoutRef = useRef<string | null>(null);
+  const time = source?.kind === "video" ? source.time : undefined;
+  const layoutKey = source ? `${source.job}:${tick}` : null;
+  const renderKey = layoutKey === null ? null : `${layoutKey}:${time ?? ""}`;
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const transport = transportRef.current;
     if (!source || !canvas || !transport) return;
-    if (attachedRef.current !== canvas) transport.attach(canvas);
+    const awaited = requestedKeyRef.current;
+    if (awaited === renderKey) return;
+    if (sentLayoutRef.current === layoutKey && awaited !== renderedKey) return;
+    if (attachedRef.current !== canvas) transport.attach(canvas, untreatedRef.current ?? undefined);
     attachedRef.current = canvas;
     const size = fitCanvas(canvas, source);
     displayWidthRef.current = size.width / size.unit;
+    sentLayoutRef.current = layoutKey;
     requestedKeyRef.current = renderKey;
-    transport.send({ type: "render", job: jobs.next("screen"), size });
-  }, [source, renderKey, jobs, transportRef, requestedKeyRef]);
+    transport.send({
+      type: "render",
+      job: jobs.next("screen"),
+      size,
+      ...(time !== undefined && { time }),
+    });
+  }, [source, time, layoutKey, renderKey, renderedKey, jobs, transportRef, requestedKeyRef]);
 
-  return { canvasRef, displayWidthRef, renderKey };
+  return { canvasRef, untreatedRef, displayWidthRef, renderKey };
 }
 
 function useExportOptions(source: LoadedSource | null) {
@@ -266,7 +282,7 @@ export function useTube() {
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
   const { source, saving, error, setSource, setSaving, setError } = renderer;
-  const { canvasRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
+  const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
   const send = (request: TubeRequest) => renderer.transportRef.current?.send(request);
@@ -284,10 +300,12 @@ export function useTube() {
 
   return {
     canvasRef,
+    untreatedRef,
     originalUrl,
     rendering: renderKey !== null && renderKey !== renderer.renderedKey,
     large: source !== null && isLargeImage(source.width, source.height),
     source,
+    position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     saving,
     formats,
@@ -300,6 +318,10 @@ export function useTube() {
       setFile(next);
       setError(null);
       send({ type: "load", job: jobs.next("reset"), file: next });
+    },
+    onSeek: (time: number) => {
+      setError(null);
+      setSource((current) => (current?.kind === "video" ? { ...current, time } : current));
     },
     onClear: () => {
       send({ type: "clear", job: jobs.next("reset") });

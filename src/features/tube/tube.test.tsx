@@ -9,16 +9,19 @@ import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const sent = vi.hoisted(() => [] as { type: string; job?: number }[]);
+const sent = vi.hoisted(() => [] as { type: string; job?: number; time?: number }[]);
 const wire = vi.hoisted(() => ({ reply: (_reply: unknown) => {} }));
+const attached = vi.hoisted(() => [] as unknown[][]);
 
 vi.mock("@features/tube/transport", () => ({
   createTransport: (onReply: (reply: unknown) => void) => ({
-    send: (request: { type: string; job?: number }) => {
+    send: (request: { type: string; job?: number; time?: number }) => {
       wire.reply = onReply;
       sent.push(request);
     },
-    attach: () => {},
+    attach: (...canvases: unknown[]) => {
+      attached.push(canvases);
+    },
     dispose: () => {},
   }),
 }));
@@ -47,10 +50,13 @@ function screen(props: Partial<ComponentProps<typeof TubeScreen>> = {}) {
   render(
     <TubeScreen
       canvasRef={createRef()}
+      untreatedRef={createRef()}
       originalUrl="blob:original"
       rendering={false}
       large={false}
       source={null}
+      position={null}
+      onSeek={() => {}}
       maxExport={null}
       saving={false}
       formats={["image/png", "image/webp"]}
@@ -80,6 +86,19 @@ function drop(file: File) {
   setFiles(event, "dataTransfer", [file]);
   act(() => {
     zone.dispatchEvent(event);
+  });
+}
+
+function scrubber() {
+  return container.querySelector<HTMLInputElement>("input[type=range]");
+}
+
+function scrubTo(time: number) {
+  const input = scrubber();
+  if (!input) throw new Error("expected a scrubber");
+  act(() => {
+    Reflect.set(HTMLInputElement.prototype, "value", String(time), input);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
@@ -181,6 +200,7 @@ describe("TubeWorkbench", () => {
   };
   const workbench = () => {
     sent.length = 0;
+    attached.length = 0;
     render(<TubeWorkbench />);
   };
 
@@ -188,7 +208,7 @@ describe("TubeWorkbench", () => {
   const reply = (message: object) => act(() => wire.reply(message));
   const alert = () => container.querySelector("[role=alert]")?.textContent;
 
-  it("loads a chosen Video and shows its Screen without an untreated picture", () => {
+  it("loads a chosen Video and hands its Screen and untreated Frame to the renderer", () => {
     workbench();
 
     choose(clip);
@@ -203,15 +223,26 @@ describe("TubeWorkbench", () => {
     });
 
     expect(sent.at(0)).toEqual({ type: "load", job: 1, file: clip });
-    expect(container.querySelector("canvas")).not.toBeNull();
+    const [treated, untreated] = container.querySelectorAll("canvas");
+    expect(untreated?.getAttribute("aria-label")).toBe("Untreated frame");
+    expect(attached).toEqual([[treated, untreated]]);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.querySelector("[role=slider]")).toBeNull();
     expect(alert()).toBeUndefined();
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("hands only the Screen of a Still to the renderer and compares it with its file", () => {
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    expect(attached).toEqual([[container.querySelector("canvas"), undefined]]);
+    expect(container.querySelectorAll("canvas")).toHaveLength(1);
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("Original image");
   });
 
   const loadVideo = () => {
@@ -300,6 +331,57 @@ describe("TubeWorkbench", () => {
     expect(saveVideo()).toBeUndefined();
   });
 
+  const renders = () => sent.filter((request) => request.type === "render");
+  const settle = () => reply({ type: "rendered", job: renders().at(-1)?.job });
+
+  it("starts the scrubber on the Frame already shown", () => {
+    loadVideo();
+
+    expect(scrubber()?.value).toBe("2");
+    expect(scrubber()?.max).toBe("20");
+    expect(renders()).toMatchObject([{ time: 2 }]);
+  });
+
+  it("shows no scrubber for a Still", () => {
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    expect(scrubber()).toBeNull();
+    expect(renders()).toHaveLength(1);
+    expect(renders()[0]).not.toHaveProperty("time");
+  });
+
+  it("asks for the Frame at the time the scrubber moves to", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(12.5);
+
+    expect(scrubber()?.value).toBe("12.5");
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 12.5 }]);
+    expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("true");
+    settle();
+    expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("asks only for the latest position while a scrubbed Frame is on its way", () => {
+    loadVideo();
+    settle();
+
+    scrubTo(5);
+    scrubTo(6);
+    scrubTo(7);
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 5 }]);
+
+    settle();
+    expect(renders()).toMatchObject([{ time: 2 }, { time: 5 }, { time: 7 }]);
+
+    settle();
+    expect(renders()).toHaveLength(3);
+    expect(scrubber()?.value).toBe("7");
+  });
+
   it.each([
     ["unsupported here", "unsupported", "This browser can’t open videos. Images still work."],
     [
@@ -316,6 +398,90 @@ describe("TubeWorkbench", () => {
 
     expect(alert()).toBe(message);
     expect(container.querySelector("input[type=file]")).not.toBeNull();
+  });
+
+  it("saves the Frame on the Screen as a picture named after the Video", () => {
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    const request = sent.at(-1);
+    reply({ type: "exported", job: request?.job, blob: new Blob(["png"], { type: "image/png" }) });
+    click.mockRestore();
+
+    expect(request).toMatchObject({
+      type: "export",
+      format: "image/png",
+      size: { width: 120, height: 90 },
+    });
+    expect(names).toEqual(["holiday-frame-tube.png"]);
+  });
+
+  it("names a saved Still after its file alone", () => {
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    reply({
+      type: "exported",
+      job: sent.at(-1)?.job,
+      blob: new Blob(["png"], { type: "image/png" }),
+    });
+    click.mockRestore();
+
+    expect(names).toEqual(["photo-tube.png"]);
+  });
+
+  it("tells the user when a Frame is too large to save", () => {
+    workbench();
+    choose(clip);
+    reply({
+      type: "loaded",
+      job: loadJob(),
+      kind: "video",
+      width: 40,
+      height: 30,
+      duration: 20,
+      time: 2,
+    });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
+
+    expect(alert()).toBe(
+      "This image is too large to save at this resolution. Choose a smaller resolution.",
+    );
   });
 
   it("sends nothing when it mounts", () => {
@@ -504,6 +670,18 @@ describe("TubeScreen", () => {
     ).not.toBeNull();
   });
 
+  it("compares a Video's treated Frame with the untreated one under one slider", () => {
+    screen({ originalUrl: null, source: { kind: "video", width: 40, height: 30 } });
+
+    const [treated, untreated] = container.querySelectorAll("canvas");
+    const slider = container.querySelector("[role=slider]");
+    expect(container.querySelector("img")).toBeNull();
+    expect(untreated?.getAttribute("aria-label")).toBe("Untreated frame");
+    expect(untreated?.parentElement).toBe(treated?.parentElement);
+    expect(slider?.parentElement).toBe(treated?.parentElement);
+    expect(slider?.getAttribute("aria-label")).toBe("Share of the untreated frame shown");
+  });
+
   it("keeps dragging the slider after the pointer leaves the image", () => {
     screen();
     const slider = container.querySelector("[role=slider]");
@@ -578,17 +756,68 @@ describe("TubeScreen", () => {
     expect(onSave).toHaveBeenCalledWith("image/webp");
   });
 
-  it("offers Save video first when the Source is a Video", () => {
+  it("offers Save video after the Save frame formats when the Source is a Video", () => {
     const onSaveVideo = vi.fn();
-    screen({ onSaveVideo });
+    screen({ source: { kind: "video", width: 40, height: 30 }, onSaveVideo });
     act(() => {
       container.querySelectorAll("button")[1]?.click();
     });
 
     const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitem]"));
-    expect(items[0]?.textContent).toBe("Save video");
-    act(() => items[0]?.click());
+    expect(items.map((item) => item.textContent).indexOf("Save video")).toBe(5);
+    act(() => items[5]?.click());
     expect(onSaveVideo).toHaveBeenCalledOnce();
+  });
+
+  it("offers Save frame with every picture format for a Video", () => {
+    const onSave = vi.fn();
+    screen({ source: { kind: "video", width: 40, height: 30 }, onSave });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    const group = document.querySelector("[role=group]");
+    const label = document.getElementById(group?.getAttribute("aria-labelledby") ?? "");
+    const items = Array.from(group?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
+    expect(label?.textContent).toBe("Save frame");
+    expect(items.map((item) => [item.textContent, item.hasAttribute("data-disabled")])).toEqual([
+      ["PNG", false],
+      ["JPEG (not supported)", true],
+      ["WebP", false],
+      ["AVIF (not supported)", true],
+      ["JXL (not supported)", true],
+    ]);
+
+    act(() => items[2]?.click());
+    expect(onSave).toHaveBeenCalledWith("image/webp");
+  });
+
+  it("does not offer Save frame for a Still", () => {
+    screen({ source: { kind: "still", width: 40, height: 30 } });
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+
+    expect(document.querySelectorAll("[role=menuitem]")).toHaveLength(5);
+    expect(document.body.textContent).not.toContain("Save frame");
+  });
+
+  it("marks a resolution too large for a Video as it does for a Still", () => {
+    screen({
+      source: { kind: "video", width: 4096, height: 3026 },
+      maxExport: { width: 4096, height: 3026 },
+    });
+    act(() => {
+      container.querySelector("button")?.click();
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>("[role=menuitemradio]"));
+
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Original (3×)12288 × 9078 · too large",
+      "Downsampled (1×)4096 × 3026",
+      "Compact (0.5×)2048 × 1513",
+    ]);
+    expect(items.map((item) => item.hasAttribute("data-disabled"))).toEqual([true, false, false]);
   });
 
   it("marks the screen busy while it renders", () => {
@@ -596,6 +825,34 @@ describe("TubeScreen", () => {
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("true");
     screen();
     expect(container.querySelector("[data-slot=card]")?.getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("shows no scrubber for a Still", () => {
+    screen({ source: { width: 40, height: 30 } });
+
+    expect(scrubber()).toBeNull();
+  });
+
+  it("shows a labelled scrubber with the current time and duration of a Video", () => {
+    screen({ position: { time: 75, duration: 754.6 } });
+
+    const input = scrubber();
+    expect(input?.getAttribute("aria-label")).toBe("Position in the video");
+    expect(input?.getAttribute("aria-valuetext")).toBe("1:15 of 12:34");
+    expect(input?.value).toBe("75");
+    expect(input?.min).toBe("0");
+    expect(input?.max).toBe("754.6");
+    expect(input?.disabled).toBe(false);
+    expect(container.querySelector("[data-slot=tube-scrubber]")?.textContent).toBe("1:15 / 12:34");
+  });
+
+  it("reports the time the scrubber is moved to", () => {
+    const onSeek = vi.fn();
+    screen({ position: { time: 2, duration: 20 }, onSeek });
+
+    scrubTo(12.5);
+
+    expect(onSeek).toHaveBeenCalledWith(12.5);
   });
 
   it("labels the save button while saving", () => {

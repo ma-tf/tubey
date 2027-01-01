@@ -13,7 +13,7 @@ import { createTriadGl } from "@features/tube/gl";
 import { createJobTracker } from "@features/tube/jobs";
 import { renderTube, SizeError } from "@features/tube/render";
 import { sourceKind } from "@features/tube/source";
-import { canvasBacked, decodeFile, loadBitmap } from "@features/tube/surface";
+import { canvasBacked, context2d, decodeFile, loadBitmap } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
 import { openingTime, VideoError } from "@features/tube/video";
 import { evenSize } from "@features/tube/video-export";
@@ -43,11 +43,14 @@ export function createRenderer(deps: RendererDeps) {
   let grain: Promise<ImageBitmap | undefined> | undefined;
   const grainFor = () => (grain ??= deps.grain());
   let canvas: Surface | undefined;
+  let untreated: Surface | undefined;
   let gl: TriadGl | null | undefined;
   const glFor = () => (gl ??= deps.createGl?.() ?? null);
   let picture: ImageBitmap | undefined;
   let video: OpenedVideo | undefined;
   let videoFile: Blob | undefined;
+  let shownTime: number | undefined;
+  let seeking: Promise<void> | undefined;
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
@@ -59,6 +62,16 @@ export function createRenderer(deps: RendererDeps) {
     video?.close();
     video = nextVideo;
     videoFile = nextFile;
+  };
+
+  const showUntreated = (current: ImageBitmap, { width, height }: RenderSize) => {
+    if (!untreated) return;
+    untreated.width = width;
+    untreated.height = height;
+    const context = context2d(untreated);
+    if (!context) return;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(current, 0, 0, width, height);
   };
 
   const draw = async (
@@ -78,7 +91,9 @@ export function createRenderer(deps: RendererDeps) {
       gl: glFor(),
       isStale: () => !jobs.isCurrent(kind, job),
     };
-    return !input.isStale() && (await render(target, input)) && !input.isStale();
+    const drawn = !input.isStale() && (await render(target, input)) && !input.isStale();
+    if (drawn && kind === "screen") showUntreated(current, size);
+    return drawn;
   };
 
   const loadVideo = async (job: number, file: Blob) => {
@@ -95,6 +110,7 @@ export function createRenderer(deps: RendererDeps) {
       return opened.close();
     }
     replace(frame, opened, file);
+    shownTime = time;
     const { width, height, duration } = opened;
     deps.post({ type: "loaded", job, kind: "video", width, height, duration, time });
   };
@@ -115,10 +131,43 @@ export function createRenderer(deps: RendererDeps) {
     });
   };
 
-  const renderScreen = async (job: number, size: RenderSize) => {
+  const frameFor = async (job: number, time: number) => {
+    while (seeking) {
+      await seeking;
+      if (!jobs.isCurrent("screen", job)) return undefined;
+    }
+    const current = video;
+    if (!current || time === shownTime) return undefined;
+    let release = () => {};
+    seeking = new Promise((done) => {
+      release = done;
+    });
+    try {
+      const frame = await current.frameAt(time);
+      if (video === current && jobs.isCurrent("screen", job)) return frame;
+      frame.close();
+      return undefined;
+    } finally {
+      seeking = undefined;
+      release();
+    }
+  };
+
+  const renderScreen = async (job: number, size: RenderSize, time?: number) => {
     jobs.begin("screen", job);
     if (!canvas) throw new Error("No canvas is attached");
-    if (!(await draw("screen", job, size, canvas))) throw new Error("The screen did not render");
+    const frame = time === undefined ? undefined : await frameFor(job, time);
+    try {
+      if (!(await draw("screen", job, size, canvas, frame ?? picture)))
+        throw new Error("The screen did not render");
+    } catch (error) {
+      frame?.close();
+      throw error;
+    }
+    if (frame) {
+      show(frame);
+      shownTime = time;
+    }
     deps.post({ type: "rendered", job });
   };
 
@@ -197,11 +246,14 @@ export function createRenderer(deps: RendererDeps) {
         return Promise.resolve();
       case "attach":
         canvas = request.canvas;
+        untreated = request.untreated;
         return Promise.resolve();
       case "load":
         return run("screen", request.job, () => load(request.job, request.file));
       case "render":
-        return run("screen", request.job, () => renderScreen(request.job, request.size));
+        return run("screen", request.job, () =>
+          renderScreen(request.job, request.size, request.time),
+        );
       case "export":
         return run("export", request.job, () =>
           renderExport(request.job, request.size, request.format),
