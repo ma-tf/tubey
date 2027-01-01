@@ -20,7 +20,7 @@ export type TubeRequest =
 export type TubeReply =
   | ({ type: "loaded"; job: number } & SourceInfo)
   | { type: "rendered"; job: number }
-  | { type: "exported"; job: number; blob: Blob }
+  | { type: "exported"; job: number; blob: Blob; silent?: true }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };
 
 const REPLY_TYPES = new Set(["loaded", "rendered", "exported", "failed"]);

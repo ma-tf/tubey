@@ -3,7 +3,12 @@ import type { RenderInput } from "@features/tube/render";
 import type { RendererDeps } from "@features/tube/renderer";
 import type { Surface } from "@features/tube/surface";
 import type { OpenedVideo } from "@features/tube/video";
-import type { ExportFiles, ExportVideo, VideoExport } from "@features/tube/video-export";
+import type {
+  ExportFiles,
+  ExportSound,
+  ExportVideo,
+  VideoExport,
+} from "@features/tube/video-export";
 
 import { SizeError } from "@features/tube/render";
 import { createRenderer } from "@features/tube/renderer";
@@ -761,7 +766,7 @@ function store() {
   return { files, events, saved };
 }
 
-function exporter(count = 3) {
+function exporter(count = 3, sound?: ExportSound) {
   const closed: number[] = [];
   const frames = Array.from(
     { length: count },
@@ -772,7 +777,7 @@ function exporter(count = 3) {
   const exportVideo: ExportVideo = async (job) => {
     started.push(job);
     for (const frame of frames) treated.push(await job.treat(frame));
-    return { type: "video/mp4", extension: "mp4", codec: "avc" };
+    return { type: "video/mp4", extension: "mp4", codec: "avc", ...(sound && { sound }) };
   };
   return { exportVideo, frames, treated, started, closed };
 }
@@ -803,6 +808,28 @@ describe("createRenderer exporting a Video", () => {
     expect(render.mock.calls.map(([target]) => target)).toEqual(treated);
     expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved });
     expect(events).toEqual(["create", "close", "file export-1 video/mp4"]);
+  });
+
+  it.each(["copied", "re-encoded"] as const)(
+    "posts an Export whose sound was %s without a notice",
+    async (sound) => {
+      const { exportVideo } = exporter(1, sound);
+      const { handle, replies, saved } = await loadedVideo({ exportVideo });
+
+      await handle(savedVideo);
+
+      expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved });
+    },
+  );
+
+  it("says so when the Export had to be saved without the Video's sound", async () => {
+    const { exportVideo } = exporter(1, "dropped");
+    const { handle, replies, saved, events } = await loadedVideo({ exportVideo });
+
+    await handle(savedVideo);
+
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved, silent: true });
+    expect(events).not.toContain("remove export-1");
   });
 
   it("renders each Frame at the Export size, rounded to even sides", async () => {

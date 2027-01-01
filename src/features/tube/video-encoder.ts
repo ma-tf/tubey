@@ -1,4 +1,4 @@
-import type { ExportVideo } from "@features/tube/video-export";
+import type { ExportSound, ExportVideo } from "@features/tube/video-export";
 import type { StreamTargetChunk } from "mediabunny";
 
 import { SizeError } from "@features/tube/render";
@@ -6,6 +6,7 @@ import { chooseVideoFormat, videoBitrate } from "@features/tube/video-export";
 import {
   BlobSource,
   Conversion,
+  EncodedAudioPacketSource,
   Input,
   MATROSKA,
   MP4,
@@ -26,6 +27,7 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
   try {
     const [track] = await input.getVideoTracks();
     if (!track) throw new Error("The file has no video track");
+    const audio = await input.getPrimaryAudioTrack();
     const { bestGuessFrameRate } = await track.computeFrameRateMetrics();
     const bitrate = videoBitrate(size.width, size.height, bestGuessFrameRate);
     const quality = new Quality({ bitrate });
@@ -52,7 +54,7 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
       output,
       showWarnings: false,
       trim: { start: 0 },
-      audio: { discard: true },
+      audio: (candidate) => (candidate.id === audio?.id ? {} : { discard: true }),
       video: (candidate) =>
         candidate.id === track.id
           ? {
@@ -71,8 +73,11 @@ export const exportVideoFile: ExportVideo = async ({ source, size, treat, file }
           : { discard: true },
     });
     if (!conversion.isValid) throw new Error("This video cannot be exported in this browser");
+    const kept = conversion.utilizedTracks.some((used) => used.id === audio?.id);
+    const copied = output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource);
+    const sound: ExportSound = kept ? (copied ? "copied" : "re-encoded") : "dropped";
     await conversion.execute();
-    return format;
+    return audio ? { ...format, sound } : format;
   } finally {
     input.dispose();
   }

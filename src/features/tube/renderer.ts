@@ -203,10 +203,11 @@ export function createRenderer(deps: RendererDeps) {
     };
     try {
       const frameSize = { width: size.width, height: size.height };
-      const { type } = await deps.exportVideo({ source, size: frameSize, treat, file });
+      const { type, sound } = await deps.exportVideo({ source, size: frameSize, treat, file });
       file.close();
       if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
-      deps.post({ type: "exported", job, blob: await deps.files.file(file.name, type) });
+      const blob = await deps.files.file(file.name, type);
+      deps.post({ type: "exported", job, blob, ...(sound === "dropped" && { silent: true }) });
     } catch (error) {
       file.close();
       await deps.files.remove(file.name).catch(() => undefined);

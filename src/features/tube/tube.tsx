@@ -271,11 +271,16 @@ const errorMessages: Record<TubeError, string> = {
 };
 
 export function TubeWorkbench() {
-  const { onFile, warm, error, ...screen } = useTube();
+  const { onFile, warm, error, silent, ...screen } = useTube();
 
   return (
     <>
       {screen.source ? <TubeScreen {...screen} /> : <TubeUpload onFile={onFile} onIntent={warm} />}
+      {silent && (
+        <p data-slot="tube-notice" role="status" className="text-sm text-muted-foreground">
+          The video was saved without sound. This browser can’t copy or encode its audio.
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessages[error]}

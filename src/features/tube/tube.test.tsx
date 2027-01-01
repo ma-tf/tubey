@@ -313,6 +313,55 @@ describe("TubeWorkbench", () => {
     expect(revoke).toHaveBeenCalledWith(first);
   });
 
+  const notice = () => container.querySelector("[data-slot=tube-notice]")?.textContent;
+  const finishVideo = (extra: object = {}) => {
+    const request = saveVideo();
+    sent.length = 0;
+    reply({
+      type: "exported",
+      job: request?.job,
+      blob: new Blob(["v"], { type: "video/mp4" }),
+      ...extra,
+    });
+  };
+
+  it("says when a Video was saved without its sound, until the next Export starts", () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+
+    finishVideo({ silent: true });
+
+    expect(notice()).toBe(
+      "The video was saved without sound. This browser can’t copy or encode its audio.",
+    );
+    expect(container.querySelector("[data-slot=tube-notice]")?.getAttribute("role")).toBe("status");
+    saveVideo();
+    expect(notice()).toBeUndefined();
+  });
+
+  it("shows no notice when the Video kept its sound", () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+
+    finishVideo();
+
+    expect(notice()).toBeUndefined();
+  });
+
+  it("drops the notice when the Source is cleared", () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    loadVideo();
+    finishVideo({ silent: true });
+
+    act(() => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Clear")
+        ?.click();
+    });
+
+    expect(notice()).toBeUndefined();
+  });
+
   it("shows an error when the Video Export fails", () => {
     loadVideo();
     const request = saveVideo();

@@ -142,6 +142,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
   const kindRef = useRef<SourceKind>("still");
   const [source, setSource] = useState<LoadedSource | null>(null);
   const [saving, setSaving] = useState(false);
+  const [silent, setSilent] = useState(false);
   const [error, setError] = useState<TubeError | null>(null);
   const [renderedKey, setRenderedKey] = useState<string | null>(null);
 
@@ -158,6 +159,7 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           settleRender();
         } else if (reply.type === "exported") {
           setSaving(false);
+          setSilent(reply.silent === true);
           const video = videoFormatFor(reply.blob.type);
           const { extension } = video ?? formatFor(reply.blob.type);
           const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
@@ -205,6 +207,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
     setSource,
     saving,
     setSaving,
+    silent,
+    setSilent,
     error,
     setError,
   };
@@ -281,7 +285,7 @@ export function useTube() {
   const [jobs] = useState(createJobs);
   const [file, setFile] = useState<File | null>(null);
   const renderer = useRenderer(jobs, fileNameRef);
-  const { source, saving, error, setSource, setSaving, setError } = renderer;
+  const { source, saving, silent, error, setSource, setSaving, setSilent, setError } = renderer;
   const { canvasRef, untreatedRef, displayWidthRef, renderKey } = useScreenSync(jobs, renderer);
   const originalUrl = useObjectUrl(sourceKind(file) === "still" ? file : null);
   const { formats, maxExport, resolution, setResolution } = useExportOptions(source);
@@ -290,6 +294,7 @@ export function useTube() {
     if (!source) return;
     const size = exportSize(source.width, source.height, 1);
     setSaving(true);
+    setSilent(false);
     setError(null);
     send({
       type: "export-video",
@@ -308,6 +313,7 @@ export function useTube() {
     position: source?.kind === "video" ? { time: source.time, duration: source.duration } : null,
     maxExport,
     saving,
+    silent,
     formats,
     resolution,
     error,
@@ -316,6 +322,7 @@ export function useTube() {
     onFile: (next: File) => {
       fileNameRef.current = baseName(next.name);
       setFile(next);
+      setSilent(false);
       setError(null);
       send({ type: "load", job: jobs.next("reset"), file: next });
     },
@@ -328,6 +335,7 @@ export function useTube() {
       setFile(null);
       setSource(null);
       setSaving(false);
+      setSilent(false);
       setError(null);
     },
     onSaveVideo: source?.kind === "video" ? saveVideo : undefined,
@@ -335,6 +343,7 @@ export function useTube() {
       if (!source) return;
       const size = exportSize(source.width, source.height, resolution.scale);
       setSaving(true);
+      setSilent(false);
       setError(null);
       send({
         type: "export",

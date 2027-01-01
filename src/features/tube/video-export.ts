@@ -30,7 +30,11 @@ export type VideoExport = {
   file: ExportFile;
 };
 
-export type ExportVideo = (job: VideoExport) => Promise<VideoFormat>;
+export type ExportSound = "copied" | "re-encoded" | "dropped";
+
+export type ExportedVideo = VideoFormat & { sound?: ExportSound };
+
+export type ExportVideo = (job: VideoExport) => Promise<ExportedVideo>;
 
 const BITS_PER_PIXEL = 0.2;
 const DEFAULT_FRAME_RATE = 30;
