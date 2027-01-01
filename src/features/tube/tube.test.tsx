@@ -936,7 +936,34 @@ describe("TubeWorkbench", () => {
     reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
 
     expect(alert()).toBe(
+      "This frame is too large to save at this resolution. Choose a smaller resolution.",
+    );
+  });
+
+  it("tells the user when a Still is too large to save", () => {
+    workbench();
+    choose(image);
+    reply({ type: "loaded", job: loadJob(), kind: "still", width: 40, height: 30 });
+
+    act(() => {
+      container.querySelectorAll("button")[1]?.click();
+    });
+    act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
+    reply({ type: "failed", job: sent.at(-1)?.job, kind: "export", message: "no", reason: "size" });
+
+    expect(alert()).toBe(
       "This image is too large to save at this resolution. Choose a smaller resolution.",
+    );
+  });
+
+  it("tells the user when a Video is too large to save", () => {
+    loadVideo();
+    const request = saveVideo();
+
+    reply({ type: "failed", job: request?.job, kind: "export", message: "no", reason: "size" });
+
+    expect(alert()).toBe(
+      "This video is too large to save at this resolution. Choose a smaller resolution.",
     );
   });
 
@@ -1067,6 +1094,24 @@ describe("TubeScreen", () => {
     const warning = container.querySelector("[role=status]");
     expect(warning?.textContent).toContain("large image");
     expect(warning?.previousElementSibling?.querySelector("canvas")).not.toBeNull();
+  });
+
+  it("warns about a large video in the words for a Video", () => {
+    screen({ large: true, source: { kind: "video", width: 4000, height: 3000 } });
+
+    expect(container.querySelector("[role=status]")?.textContent).toBe(
+      "This is a large video, so it can take a while to process and save.",
+    );
+  });
+
+  it("describes the Screen as an image for a Still and as a frame for a Video", () => {
+    const label = () => container.querySelector("canvas")?.getAttribute("aria-label");
+
+    screen({ source: { kind: "still", width: 40, height: 30 } });
+    expect(label()).toBe("Post-processed version of the uploaded image");
+
+    screen({ source: { kind: "video", width: 40, height: 30 } });
+    expect(label()).toBe("Post-processed frame of the uploaded video");
   });
 
   it("offers three output resolutions and reports the chosen one", () => {

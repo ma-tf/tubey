@@ -217,7 +217,11 @@ export function TubeScreen({
             <canvas
               ref={canvasRef}
               role="img"
-              aria-label="Post-processed version of the uploaded image"
+              aria-label={
+                video
+                  ? "Post-processed frame of the uploaded video"
+                  : "Post-processed version of the uploaded image"
+              }
               className="block"
             />
             {video && <ImageComparisonCanvas ref={untreatedRef} label="Untreated frame" />}
@@ -251,7 +255,7 @@ export function TubeScreen({
         {exporting && <ExportBar {...exporting} onCancel={onCancel} />}
         {large && (
           <p role="status" className="mt-4 bg-warning px-3 py-2 text-warning-foreground">
-            This is a large image, so it can take a while to process and save.
+            This is a large {video ? "video" : "image"}, so it can take a while to process and save.
           </p>
         )}
         {videoUnsupported && (
@@ -350,6 +354,8 @@ const errorMessages: Record<TubeError, string> = {
   export: "The image couldn’t be saved. Try again or choose another format.",
   video: "The video couldn’t be exported. Try again.",
   size: "This image is too large to save at this resolution. Choose a smaller resolution.",
+  "frame-size": "This frame is too large to save at this resolution. Choose a smaller resolution.",
+  "video-size": "This video is too large to save at this resolution. Choose a smaller resolution.",
   unsupported: "This browser can’t open videos. Images still work.",
   undecodable: "This browser can’t decode that video’s codec. Try an MP4 with H.264 video.",
   crashed: "The renderer stopped. Reload the page to try again.",

@@ -46,7 +46,7 @@ const VIDEO_RESOLUTION: Resolution = RESOLUTIONS[1];
 
 const sizeKey = ({ width, height }: FrameSize) => `${width}x${height}`;
 
-export type TubeError = JobKind | FailureReason | "video" | "crashed";
+export type TubeError = JobKind | FailureReason | "video" | "frame-size" | "video-size" | "crashed";
 
 export type ExportProgress = { progress: number; remaining: number | null };
 
@@ -251,7 +251,10 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           const video = reply.kind === "export" && exportRef.current !== null;
           if (reply.kind === "screen") settleRender();
           else endSave();
-          setError(reply.reason ?? (video ? "video" : reply.kind));
+          const frame = kindRef.current === "video";
+          if (reply.reason === "size" && reply.kind === "export" && frame)
+            setError(video ? "video-size" : "frame-size");
+          else setError(reply.reason ?? (video ? "video" : reply.kind));
         }
       },
       () => {
