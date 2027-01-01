@@ -145,20 +145,34 @@ export function acceptedResolution(
   return RESOLUTIONS.find((option) => option.id === smaller?.id) ?? wanted;
 }
 
+type Remembered<Key, Value> = {
+  get: (key: Key) => Promise<Value> | undefined;
+  set: (key: Key, value: Promise<Value>) => unknown;
+  delete: (key: Key) => unknown;
+};
+
+export function remembered<Key, Value>(
+  known: Remembered<Key, Value>,
+  key: Key,
+  find: () => Promise<Value>,
+): Promise<Value> {
+  let value = known.get(key);
+  if (!value) {
+    value = find();
+    known.set(key, value);
+    value.catch(() => known.delete(key));
+  }
+  return value;
+}
+
 export function rememberFormats(
   canEncode: (codec: VideoCodecName, size: ExportSize, bitrate: number) => Promise<boolean>,
 ) {
   const known = new Map<string, Promise<VideoFormat | null>>();
-  return (size: ExportSize, bitrate: number): Promise<VideoFormat | null> => {
-    const key = `${size.width}x${size.height}@${bitrate}`;
-    let format = known.get(key);
-    if (!format) {
-      format = chooseVideoFormat((codec) => canEncode(codec, size, bitrate));
-      known.set(key, format);
-      format.catch(() => known.delete(key));
-    }
-    return format;
-  };
+  return (size: ExportSize, bitrate: number): Promise<VideoFormat | null> =>
+    remembered(known, `${size.width}x${size.height}@${bitrate}`, () =>
+      chooseVideoFormat((codec) => canEncode(codec, size, bitrate)),
+    );
 }
 
 export function timeRemaining(

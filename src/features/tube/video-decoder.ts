@@ -1,7 +1,7 @@
 import type { OpenVideo } from "@features/tube/video";
 
 import { VideoError, presentedSpan } from "@features/tube/video";
-import { openVideoInput } from "@features/tube/video-input";
+import { framePainter, openVideoInput } from "@features/tube/video-input";
 import { VideoSampleSink } from "mediabunny";
 
 export const openVideoFile: OpenVideo = async (file) => {
@@ -18,6 +18,7 @@ export const openVideoFile: OpenVideo = async (file) => {
     const width = await track.getDisplayWidth();
     const height = await track.getDisplayHeight();
     const sink = new VideoSampleSink(track);
+    let paint: ReturnType<typeof framePainter> | undefined;
 
     return {
       width,
@@ -28,11 +29,8 @@ export const openVideoFile: OpenVideo = async (file) => {
         const sample = (await sink.getSample(start + offset)) ?? (await sink.getSample(start));
         if (!sample) throw new Error("The video has no frame to show");
         try {
-          const surface = new OffscreenCanvas(sample.displayWidth, sample.displayHeight);
-          const context = surface.getContext("2d");
-          if (!context) throw new Error("The frame could not be drawn");
-          sample.draw(context, 0, 0);
-          return surface.transferToImageBitmap();
+          paint ??= framePainter();
+          return paint(sample);
         } finally {
           sample.close();
         }

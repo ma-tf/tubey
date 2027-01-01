@@ -7,10 +7,11 @@ import {
   conversionTiming,
   exportSound,
   rememberFormats,
+  remembered,
   treatedTrackOptions,
   videoBitrate,
 } from "@features/tube/video-export";
-import { openVideoInput } from "@features/tube/video-input";
+import { framePainter, openVideoInput } from "@features/tube/video-input";
 import {
   Conversion,
   EncodedAudioPacketSource,
@@ -30,18 +31,13 @@ const formatAt = rememberFormats((codec, size, bitrate) =>
 
 const NO_ENCODER = "This browser cannot encode H.264 or VP9 video";
 
-let encodes: Promise<boolean> | undefined;
+const encoders = new Map<"video", Promise<boolean>>();
 
 function encodesVideo(): Promise<boolean> {
-  if (encodes) return encodes;
-  const asked = chooseVideoFormat((codec) => canEncodeVideo(codec)).then(
-    (format) => format !== null,
-  );
-  encodes = asked;
-  asked.catch(() => {
-    if (encodes === asked) encodes = undefined;
+  return remembered(encoders, "video", async () => {
+    const format = await chooseVideoFormat((codec) => canEncodeVideo(codec));
+    return format !== null;
   });
-  return asked;
 }
 
 const frameRates = new WeakMap<Blob, Promise<number>>();
@@ -59,18 +55,12 @@ async function readFrameRate(source: Blob): Promise<number> {
   }
 }
 
-function frameRateFor(source: Blob, read = () => readFrameRate(source)): Promise<number> {
-  let frameRate = frameRates.get(source);
-  if (!frameRate) {
-    frameRate = read();
-    frameRates.set(source, frameRate);
-    frameRate.catch(() => frameRates.delete(source));
-  }
-  return frameRate;
-}
-
 export const probeVideoFile: ProbeVideo = async (source, size) => {
-  const bitrate = videoBitrate(size.width, size.height, await frameRateFor(source));
+  const bitrate = videoBitrate(
+    size.width,
+    size.height,
+    await remembered(frameRates, source, () => readFrameRate(source)),
+  );
   if (await formatAt(size, bitrate)) return "accepted";
   return (await encodesVideo()) ? "rejected" : "no-encoder";
 };
@@ -86,7 +76,7 @@ export const exportVideoFile: ExportVideo = async ({
   const { input, track } = await openVideoInput(source);
   try {
     const audio = await input.getPrimaryAudioTrack();
-    const frameRate = await frameRateFor(source, () => frameRateOf(track));
+    const frameRate = await remembered(frameRates, source, () => frameRateOf(track));
     const bitrate = videoBitrate(size.width, size.height, frameRate);
     const quality = new Quality({ bitrate });
     const format = await formatAt(size, bitrate);
@@ -95,9 +85,7 @@ export const exportVideoFile: ExportVideo = async ({
       throw new Error(NO_ENCODER);
     }
 
-    const surface = new OffscreenCanvas(1, 1);
-    const context = surface.getContext("2d");
-    if (!context) throw new Error("The frame could not be drawn");
+    const paint = framePainter();
     const writable = new WritableStream<StreamTargetChunk>({
       write: (chunk) => file.write(chunk.data, chunk.position),
     });
@@ -117,12 +105,7 @@ export const exportVideoFile: ExportVideo = async ({
           ? {
               ...treatedTrackOptions(format.codec, size),
               quality,
-              process: (sample) => {
-                if (surface.width !== sample.displayWidth) surface.width = sample.displayWidth;
-                if (surface.height !== sample.displayHeight) surface.height = sample.displayHeight;
-                sample.draw(context, 0, 0);
-                return treat(surface.transferToImageBitmap()) as Promise<OffscreenCanvas>;
-              },
+              process: (sample) => treat(paint(sample)) as Promise<OffscreenCanvas>,
             }
           : { discard: true },
     });
