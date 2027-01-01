@@ -23,7 +23,8 @@ export type TubeRequest =
 export type TubeReply =
   | ({ type: "loaded"; job: number } & SourceInfo)
   | { type: "rendered"; job: number }
-  | { type: "exported"; job: number; blob: Blob; file?: string; silent?: true }
+  | { type: "exported"; job: number; of: "still" | "frame"; blob: Blob }
+  | { type: "exported"; job: number; of: "video"; blob: Blob; file: string; silent?: true }
   | { type: "probed"; job: number; size: ExportSize; accepted: boolean; noEncoder?: true }
   | { type: "progress"; job: number; progress: number; frames: number }
   | { type: "failed"; job: number; kind: JobKind; message: string; reason?: FailureReason };

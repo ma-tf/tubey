@@ -293,7 +293,13 @@ describe("TubeWorkbench", () => {
     loadAcceptedVideo();
     const request = saveVideo();
 
-    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/webm" }) });
+    reply({
+      type: "exported",
+      job: request?.job,
+      of: "video",
+      blob: new Blob(["v"], { type: "video/webm" }),
+      file: "export-1",
+    });
 
     expect(downloads).toEqual(["holiday-tube.webm"]);
     expect(buttons()).toContain("Save as");
@@ -308,7 +314,7 @@ describe("TubeWorkbench", () => {
     const request = saveVideo();
     sent.length = 0;
     const blob = new Blob(["v"], { type: "video/mp4" });
-    reply({ type: "exported", job: request?.job, blob, file: "export-1" });
+    reply({ type: "exported", job: request?.job, of: "video", blob, file: "export-1" });
     vi.advanceTimersByTime(60_000);
     return { revoke, address: create.mock.results.at(-1)?.value };
   };
@@ -393,7 +399,9 @@ describe("TubeWorkbench", () => {
     reply({
       type: "exported",
       job: request?.job,
+      of: "video",
       blob: new Blob(["v"], { type: "video/mp4" }),
+      file: "export-1",
       ...extra,
     });
   };
@@ -692,7 +700,13 @@ describe("TubeWorkbench", () => {
     progress(request?.job, 0.5, 5);
     expect(scrubber()?.disabled).toBe(true);
 
-    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+    reply({
+      type: "exported",
+      job: request?.job,
+      of: "video",
+      blob: new Blob(["v"], { type: "video/mp4" }),
+      file: "export-1",
+    });
 
     expect(bar()).toBeNull();
     expect(scrubber()?.disabled).toBe(false);
@@ -716,7 +730,13 @@ describe("TubeWorkbench", () => {
     expect(scrubber()?.disabled).toBe(false);
 
     progress(request?.job, 0.9, 9);
-    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+    reply({
+      type: "exported",
+      job: request?.job,
+      of: "video",
+      blob: new Blob(["v"], { type: "video/mp4" }),
+      file: "export-1",
+    });
     reply({ type: "failed", job: request?.job, kind: "export", message: "cancelled" });
 
     expect(bar()).toBeNull();
@@ -732,7 +752,13 @@ describe("TubeWorkbench", () => {
     const request = saveVideo();
     expect(leave()).toBe(true);
 
-    reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
+    reply({
+      type: "exported",
+      job: request?.job,
+      of: "video",
+      blob: new Blob(["v"], { type: "video/mp4" }),
+      file: "export-1",
+    });
     expect(leave()).toBe(false);
   });
 
@@ -922,7 +948,12 @@ describe("TubeWorkbench", () => {
     });
     act(() => document.querySelector<HTMLElement>("[role=menuitem]")?.click());
     const request = sent.at(-1);
-    reply({ type: "exported", job: request?.job, blob: new Blob(["png"], { type: "image/png" }) });
+    reply({
+      type: "exported",
+      job: request?.job,
+      of: "frame",
+      blob: new Blob(["png"], { type: "image/png" }),
+    });
     click.mockRestore();
 
     expect(request).toMatchObject({
@@ -951,6 +982,7 @@ describe("TubeWorkbench", () => {
     reply({
       type: "exported",
       job: sent.at(-1)?.job,
+      of: "still",
       blob: new Blob(["png"], { type: "image/png" }),
     });
     click.mockRestore();

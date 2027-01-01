@@ -196,7 +196,8 @@ export function createRenderer(deps: RendererDeps) {
     const saved = await encodedSize(blob);
     if (saved && (saved.width !== size.width || saved.height !== size.height))
       throw new SizeError("The saved image was the wrong size");
-    if (jobs.isCurrent("export", job)) deps.post({ type: "exported", job, blob });
+    if (jobs.isCurrent("export", job))
+      deps.post({ type: "exported", job, of: video ? "frame" : "still", blob });
   };
 
   const renderVideoExport = async (job: number, size: RenderSize) => {
@@ -244,6 +245,7 @@ export function createRenderer(deps: RendererDeps) {
       deps.post({
         type: "exported",
         job,
+        of: "video",
         blob,
         file: file.name,
         ...(sound === "dropped" && { silent: true }),

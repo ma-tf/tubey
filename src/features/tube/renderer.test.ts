@@ -575,7 +575,7 @@ describe("createRenderer", () => {
     await handle({ ...exportRequest, size: { width: 60, height: 40, unit: 2 } });
 
     expect(render.mock.calls[0]?.[0]).not.toBe(canvas);
-    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob });
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, of: "still", blob });
   });
 
   it("exports the Frame on the Screen at the chosen size", async () => {
@@ -591,7 +591,7 @@ describe("createRenderer", () => {
     expect(target).not.toBe(canvas);
     expect([target?.width, target?.height]).toEqual([120, 90]);
     expect(input).toMatchObject({ picture: frames[0], width: 120, height: 90, readback: true });
-    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob });
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, of: "frame", blob });
   });
 
   it("reports a Frame that is too large to export", async () => {
@@ -808,7 +808,13 @@ describe("createRenderer exporting a Video", () => {
     ]);
     expect(render.mock.calls.map(([, input]) => input.picture)).toEqual(frames);
     expect(render.mock.calls.map(([target]) => target)).toEqual(treated);
-    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved, file: "export-1" });
+    expect(replies.at(-1)).toEqual({
+      type: "exported",
+      job: 2,
+      of: "video",
+      blob: saved,
+      file: "export-1",
+    });
     expect(events).toEqual(["create", "close", "read export-1 video/mp4"]);
   });
 
@@ -820,7 +826,13 @@ describe("createRenderer exporting a Video", () => {
 
       await handle(videoExportRequest);
 
-      expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved, file: "export-1" });
+      expect(replies.at(-1)).toEqual({
+        type: "exported",
+        job: 2,
+        of: "video",
+        blob: saved,
+        file: "export-1",
+      });
     },
   );
 
@@ -833,6 +845,7 @@ describe("createRenderer exporting a Video", () => {
     expect(replies.at(-1)).toEqual({
       type: "exported",
       job: 2,
+      of: "video",
       blob: saved,
       file: "export-1",
       silent: true,

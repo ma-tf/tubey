@@ -30,6 +30,7 @@ import {
 import { sourceKind } from "@features/tube/source";
 import { createTransport } from "@features/tube/transport";
 import {
+  VIDEO_FORMATS,
   acceptedResolution,
   timeRemaining,
   videoChoices,
@@ -78,9 +79,8 @@ function onPageHide() {
   releaseDownload();
 }
 
-function holdDownload(url: string, file?: string) {
+function holdDownload(url: string, file: string) {
   heldUrl = url;
-  if (!file) return;
   void exportFileRemover(file).then(
     (remove) => {
       if (heldUrl === url) removeHeld = remove;
@@ -89,17 +89,27 @@ function holdDownload(url: string, file?: string) {
   );
 }
 
-function downloadBlob(blob: Blob, name: string, lifetime: "brief" | "held", file?: string) {
-  const url = URL.createObjectURL(blob);
-  releaseDownload();
-  if (lifetime === "held") holdDownload(url, file);
+function clickLink(url: string, name: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
-  if (lifetime === "brief") window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function savePicture(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  releaseDownload();
+  clickLink(url, name);
+  window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function saveVideoFile(blob: Blob, name: string, file: string) {
+  const url = URL.createObjectURL(blob);
+  releaseDownload();
+  holdDownload(url, file);
+  clickLink(url, name);
 }
 
 function availableSpace(canvas: HTMLCanvasElement) {
@@ -263,12 +273,16 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           setExporting({ progress, remaining });
         } else if (reply.type === "exported") {
           endSave();
-          setSilent(reply.silent === true);
-          const videoFormat = videoFormatFor(reply.blob.type);
-          const { extension } = videoFormat ?? formatFor(reply.blob.type);
-          const suffix = kindRef.current === "video" && !videoFormat ? "-frame-tube" : "-tube";
-          const name = `${fileNameRef.current}${suffix}.${extension}`;
-          downloadBlob(reply.blob, name, videoFormat ? "held" : "brief", reply.file);
+          setSilent(reply.of === "video" && reply.silent === true);
+          const base = fileNameRef.current;
+          if (reply.of === "video") {
+            const { extension } = videoFormatFor(reply.blob.type) ?? VIDEO_FORMATS[0];
+            saveVideoFile(reply.blob, `${base}-tube.${extension}`, reply.file);
+          } else {
+            const suffix = reply.of === "frame" ? "-frame-tube" : "-tube";
+            const { extension } = formatFor(reply.blob.type);
+            savePicture(reply.blob, `${base}${suffix}.${extension}`);
+          }
         } else {
           const wasVideoExport = reply.kind === "export" && exportRef.current !== null;
           if (reply.kind === "screen") {
