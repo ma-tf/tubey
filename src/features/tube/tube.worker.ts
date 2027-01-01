@@ -2,7 +2,7 @@ import type { TubeRequest } from "@features/tube/protocol";
 import type { OpenVideo } from "@features/tube/video";
 import type { ExportVideo } from "@features/tube/video-export";
 
-import { exportFiles } from "@features/tube/export-files";
+import { exportFiles, sweepExportFiles } from "@features/tube/export-files";
 import { createTubeRenderer } from "@features/tube/renderer";
 import { offscreenSurface } from "@features/tube/surface";
 import { VideoError } from "@features/tube/video";
@@ -25,6 +25,8 @@ const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurfac
   exportVideo,
   files: exportFiles,
 });
+
+void sweepExportFiles().catch(() => undefined);
 
 addEventListener("message", (event: MessageEvent<TubeRequest>) => {
   void handle(event.data);

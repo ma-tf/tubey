@@ -5,6 +5,7 @@ import type { SourceInfo, SourceKind } from "@features/tube/source";
 import type { Transport } from "@features/tube/transport";
 import type { RefObject } from "react";
 
+import { exportFileRemover } from "@features/tube/export-files";
 import { DEFAULT_TYPE, formatFor, supportedTypes } from "@features/tube/formats";
 import { createJobTracker } from "@features/tube/jobs";
 import {
@@ -41,18 +42,41 @@ export function baseName(name: string): string {
 }
 
 let heldUrl: string | undefined;
+let removeHeld: (() => void) | undefined;
 
-function downloadBlob(blob: Blob, name: string, hold = false) {
-  const url = URL.createObjectURL(blob);
+function releaseDownload() {
   if (heldUrl) URL.revokeObjectURL(heldUrl);
-  heldUrl = hold ? url : undefined;
+  heldUrl = undefined;
+  removeHeld = undefined;
+}
+
+function onPageHide() {
+  removeHeld?.();
+  releaseDownload();
+}
+
+function holdDownload(url: string, file?: string) {
+  heldUrl = url;
+  if (!file) return;
+  void exportFileRemover(file).then(
+    (remove) => {
+      if (heldUrl === url) removeHeld = remove;
+    },
+    () => undefined,
+  );
+}
+
+function downloadBlob(blob: Blob, name: string, held?: { file?: string }) {
+  const url = URL.createObjectURL(blob);
+  releaseDownload();
+  if (held) holdDownload(url, held.file);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
-  if (!hold) window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  if (!held) window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function availableSpace(canvas: HTMLCanvasElement) {
@@ -161,7 +185,8 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
           const video = videoFormatFor(reply.blob.type);
           const { extension } = video ?? formatFor(reply.blob.type);
           const suffix = kindRef.current === "video" && !video ? "-frame-tube" : "-tube";
-          downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`, Boolean(video));
+          const held = video && { ...(reply.file && { file: reply.file }) };
+          downloadBlob(reply.blob, `${fileNameRef.current}${suffix}.${extension}`, held);
         } else {
           if (reply.kind === "screen") settleRender();
           else setSaving(false);
@@ -175,7 +200,9 @@ function useRenderer(jobs: Jobs, fileNameRef: RefObject<string>) {
       },
     );
     transportRef.current = transport;
+    window.addEventListener("pagehide", onPageHide);
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       transport.dispose();
       transportRef.current = null;
     };
@@ -289,6 +316,7 @@ export function useTube() {
   const saveVideo = () => {
     if (!source) return;
     const size = exportSize(source.width, source.height, 1);
+    releaseDownload();
     setSaving(true);
     setError(null);
     send({
@@ -315,6 +343,7 @@ export function useTube() {
     onResolutionChange: setResolution,
     onFile: (next: File) => {
       fileNameRef.current = baseName(next.name);
+      releaseDownload();
       setFile(next);
       setError(null);
       send({ type: "load", job: jobs.next("reset"), file: next });
@@ -324,6 +353,7 @@ export function useTube() {
       setSource((current) => (current?.kind === "video" ? { ...current, time } : current));
     },
     onClear: () => {
+      releaseDownload();
       send({ type: "clear", job: jobs.next("reset") });
       setFile(null);
       setSource(null);
@@ -334,6 +364,7 @@ export function useTube() {
     onSave: (format: ImageType) => {
       if (!source) return;
       const size = exportSize(source.width, source.height, resolution.scale);
+      releaseDownload();
       setSaving(true);
       setError(null);
       send({

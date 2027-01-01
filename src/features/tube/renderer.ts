@@ -51,6 +51,13 @@ export function createRenderer(deps: RendererDeps) {
   let videoFile: Blob | undefined;
   let shownTime: number | undefined;
   let seeking: Promise<void> | undefined;
+  let kept: string | undefined;
+
+  const discard = async () => {
+    const name = kept;
+    kept = undefined;
+    if (name) await deps.files?.remove(name).catch(() => undefined);
+  };
 
   const show = (next?: ImageBitmap) => {
     picture?.close();
@@ -118,6 +125,7 @@ export function createRenderer(deps: RendererDeps) {
   const load = async (job: number, file: Blob) => {
     jobs.reset(job);
     void grainFor();
+    await discard();
     if (sourceKind(file) === "video") return loadVideo(job, file);
     const decoded = await deps.decode(file);
     if (!jobs.isCurrent("screen", job)) return decoded.close();
@@ -173,6 +181,7 @@ export function createRenderer(deps: RendererDeps) {
 
   const renderExport = async (job: number, size: RenderSize, format: ImageType) => {
     jobs.begin("export", job);
+    await discard();
     const target = deps.createSurface(size.width, size.height);
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
     if (!(await draw("export", job, size, target))) throw new Error("The export did not render");
@@ -186,11 +195,13 @@ export function createRenderer(deps: RendererDeps) {
 
   const exportFrames = async (job: number, size: RenderSize) => {
     jobs.begin("export", job);
+    const discarded = discard();
     const source = videoFile;
     if (!source || !deps.exportVideo || !deps.files)
       throw new Error("There is no Video to export here");
     const target = deps.createSurface(size.width, size.height);
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
+    await discarded;
     const file = await deps.files.create();
     const treat = async (frame: ImageBitmap) => {
       try {
@@ -206,7 +217,9 @@ export function createRenderer(deps: RendererDeps) {
       const { type } = await deps.exportVideo({ source, size: frameSize, treat, file });
       file.close();
       if (!jobs.isCurrent("export", job)) throw new Error("The export was overtaken");
-      deps.post({ type: "exported", job, blob: await deps.files.file(file.name, type) });
+      const blob = await deps.files.file(file.name, type);
+      kept = file.name;
+      deps.post({ type: "exported", job, blob, file: file.name });
     } catch (error) {
       file.close();
       await deps.files.remove(file.name).catch(() => undefined);
@@ -226,6 +239,7 @@ export function createRenderer(deps: RendererDeps) {
   const clear = (job: number) => {
     jobs.reset(job);
     replace();
+    return discard();
   };
 
   const run = async (kind: JobKind, job: number, task: () => Promise<void> | void) => {

@@ -1,5 +1,7 @@
 import type { ExportFiles } from "@features/tube/video-export";
 
+import { EXPORT_FILE_PREFIX, sweepExports } from "@features/tube/export-sweep";
+
 export const EXPORT_DIRECTORY = "tubey-exports";
 
 type SyncAccess = {
@@ -12,6 +14,32 @@ type SyncFileHandle = FileSystemFileHandle & {
   createSyncAccessHandle: () => Promise<SyncAccess>;
 };
 
+type ListedDirectory = FileSystemDirectoryHandle & { keys: () => AsyncIterable<string> };
+
+const releases = new Map<string, () => void>();
+
+const lockName = (name: string) => `tubey-${name}`;
+
+function hold(name: string): Promise<void> {
+  return new Promise((held, failed) => {
+    navigator.locks
+      .request(
+        lockName(name),
+        () =>
+          new Promise<void>((release) => {
+            releases.set(name, release);
+            held();
+          }),
+      )
+      .catch(failed);
+  });
+}
+
+function release(name: string) {
+  releases.get(name)?.();
+  releases.delete(name);
+}
+
 async function directory() {
   const root = await navigator.storage.getDirectory();
   return root.getDirectoryHandle(EXPORT_DIRECTORY, { create: true });
@@ -19,14 +47,20 @@ async function directory() {
 
 export const exportFiles: ExportFiles = {
   create: async () => {
-    const name = `export-${crypto.randomUUID()}`;
-    const folder = await directory();
-    const handle = (await folder.getFileHandle(name, { create: true })) as SyncFileHandle;
+    const name = `${EXPORT_FILE_PREFIX}${crypto.randomUUID()}`;
+    await hold(name);
     let access: SyncAccess | undefined;
     try {
-      access = await handle.createSyncAccessHandle();
+      const folder = await directory();
+      const handle = (await folder.getFileHandle(name, { create: true })) as SyncFileHandle;
+      try {
+        access = await handle.createSyncAccessHandle();
+      } catch (error) {
+        await folder.removeEntry(name).catch(() => undefined);
+        throw error;
+      }
     } catch (error) {
-      await folder.removeEntry(name).catch(() => undefined);
+      release(name);
       throw error;
     }
     return {
@@ -50,5 +84,31 @@ export const exportFiles: ExportFiles = {
     const file = await (await (await directory()).getFileHandle(name)).getFile();
     return file.slice(0, file.size, type);
   },
-  remove: async (name) => (await directory()).removeEntry(name),
+  remove: async (name) => {
+    try {
+      await (await directory()).removeEntry(name);
+    } finally {
+      release(name);
+    }
+  },
 };
+
+export function sweepExportFiles(): Promise<void> {
+  return sweepExports({
+    names: async () => {
+      const names: string[] = [];
+      for await (const name of ((await directory()) as ListedDirectory).keys()) names.push(name);
+      return names;
+    },
+    whenUnused: (name, task) =>
+      navigator.locks.request(lockName(name), { ifAvailable: true }, async (lock) => {
+        if (lock) await task();
+      }),
+    remove: async (name) => (await directory()).removeEntry(name),
+  });
+}
+
+export async function exportFileRemover(name: string): Promise<() => void> {
+  const folder = await directory();
+  return () => void folder.removeEntry(name).catch(() => undefined);
+}

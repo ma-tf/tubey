@@ -745,10 +745,12 @@ describe("createRenderer", () => {
 function store() {
   const events: string[] = [];
   const saved = new Blob(["video"], { type: "video/mp4" });
+  let count = 0;
   const files: ExportFiles = {
     create: async () => {
       events.push("create");
-      return { name: "export-1", write: vi.fn(), close: () => events.push("close") };
+      count += 1;
+      return { name: `export-${count}`, write: vi.fn(), close: () => events.push("close") };
     },
     file: async (name, type) => {
       events.push(`file ${name} ${type}`);
@@ -801,7 +803,7 @@ describe("createRenderer exporting a Video", () => {
     ]);
     expect(render.mock.calls.map(([, input]) => input.picture)).toEqual(frames);
     expect(render.mock.calls.map(([target]) => target)).toEqual(treated);
-    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved });
+    expect(replies.at(-1)).toEqual({ type: "exported", job: 2, blob: saved, file: "export-1" });
     expect(events).toEqual(["create", "close", "file export-1 video/mp4"]);
   });
 
@@ -929,5 +931,74 @@ describe("createRenderer exporting a Video", () => {
     await handle(savedVideo);
 
     expect(replies.at(-1)).toMatchObject(failed);
+  });
+});
+
+describe("createRenderer cleaning up after a Video Export", () => {
+  async function exportedVideo() {
+    const made = await loadedVideo({ exportVideo: exporter(1).exportVideo });
+    await made.handle(savedVideo);
+    made.events.length = 0;
+    return made;
+  }
+
+  it("keeps the temporary file while nothing else happens", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ type: "render", job: 3, size });
+
+    expect(events).toEqual([]);
+  });
+
+  it("deletes the temporary file when the Source is cleared", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ type: "clear", job: 3 });
+
+    expect(events).toEqual(["remove export-1"]);
+  });
+
+  it("deletes the temporary file when another Source is loaded", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ type: "load", job: 3, file: clip });
+
+    expect(events).toEqual(["remove export-1"]);
+  });
+
+  it("deletes the temporary file before another Video Export starts", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ ...savedVideo, job: 3 });
+
+    expect(events).toEqual(["remove export-1", "create", "close", "file export-2 video/mp4"]);
+  });
+
+  it("deletes the temporary file when a Frame is exported as a Still", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ ...exported, job: 3 });
+
+    expect(events).toEqual(["remove export-1"]);
+  });
+
+  it("deletes the temporary file only once", async () => {
+    const { handle, events } = await exportedVideo();
+
+    await handle({ type: "clear", job: 3 });
+    await handle({ type: "clear", job: 4 });
+
+    expect(events).toEqual(["remove export-1"]);
+  });
+
+  it("carries on when the temporary file cannot be deleted", async () => {
+    const { handle, replies, files } = await exportedVideo();
+    files.remove = async () => {
+      throw new Error("The file is gone");
+    };
+
+    await handle({ ...savedVideo, job: 3 });
+
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 3, file: "export-2" });
   });
 });

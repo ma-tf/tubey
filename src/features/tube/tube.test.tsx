@@ -293,24 +293,51 @@ describe("TubeWorkbench", () => {
     expect(buttons()).toContain("Save as");
   });
 
-  it("keeps the exported Video's address alive until the next download", () => {
+  const exportedAddress = () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const revoke = vi.spyOn(URL, "revokeObjectURL");
     const create = vi.spyOn(URL, "createObjectURL");
-    const finish = () => {
-      const request = saveVideo();
-      sent.length = 0;
-      reply({ type: "exported", job: request?.job, blob: new Blob(["v"], { type: "video/mp4" }) });
-      vi.advanceTimersByTime(60_000);
-    };
     loadVideo();
+    const request = saveVideo();
+    sent.length = 0;
+    const blob = new Blob(["v"], { type: "video/mp4" });
+    reply({ type: "exported", job: request?.job, blob, file: "export-1" });
+    vi.advanceTimersByTime(60_000);
+    return { revoke, address: create.mock.results.at(-1)?.value };
+  };
 
-    finish();
-    const first = create.mock.results.at(-1)?.value;
-    expect(revoke).not.toHaveBeenCalledWith(first);
-    finish();
-    expect(revoke).toHaveBeenCalledWith(first);
+  it("keeps the exported Video's address alive while nothing else happens", () => {
+    const { revoke, address } = exportedAddress();
+
+    expect(revoke).not.toHaveBeenCalledWith(address);
+  });
+
+  it("releases the exported Video's address when another Export starts", () => {
+    const { revoke, address } = exportedAddress();
+
+    saveVideo();
+
+    expect(revoke).toHaveBeenCalledWith(address);
+  });
+
+  it("releases the exported Video's address when the Source is cleared", () => {
+    const { revoke, address } = exportedAddress();
+
+    const clear = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Clear",
+    );
+    act(() => clear?.click());
+
+    expect(revoke).toHaveBeenCalledWith(address);
+  });
+
+  it("releases the exported Video's address on leaving the page", () => {
+    const { revoke, address } = exportedAddress();
+
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(revoke).toHaveBeenCalledWith(address);
   });
 
   it("shows an error when the Video Export fails", () => {
