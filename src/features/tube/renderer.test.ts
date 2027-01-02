@@ -1,5 +1,6 @@
 import type { TubeReply } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
+import type { FrameSettings, RenderMemory, RenderPool } from "@features/tube/render-pool";
 import type { RendererDeps } from "@features/tube/renderer";
 import type { Surface } from "@features/tube/surface";
 import type { OpenedVideo } from "@features/tube/video";
@@ -10,11 +11,16 @@ import type {
   VideoExportJob,
 } from "@features/tube/video-export";
 
-import { SizeError } from "@features/tube/render";
+import { flatSize, SizeError } from "@features/tube/render";
 import { createRenderer } from "@features/tube/renderer";
 import { ALL_STAGES } from "@features/tube/stages";
+import { GlLostError } from "@features/tube/triads";
 import { VideoError } from "@features/tube/video";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const size = { width: 30, height: 20, unit: 1 };
 
@@ -626,7 +632,7 @@ describe("createRenderer", () => {
   });
 
   it("creates the GL renderer once and hands it to every render", async () => {
-    const gl = { render: vi.fn(() => null) };
+    const gl = { render: vi.fn(() => null), fits: () => true };
     const createGl = vi.fn(() => gl);
     const { handle, render } = await loaded({ createGl });
 
@@ -783,7 +789,7 @@ function exporter(count = 3, sound?: ExportSound) {
     { length: count },
     (_, index) => ({ width: 40, height: 30, close: () => closed.push(index) }) as ImageBitmap,
   );
-  const treated: Surface[] = [];
+  const treated: (Surface | VideoFrame)[] = [];
   const started: VideoExportJob[] = [];
   const exportVideo: ExportVideo = async (job) => {
     started.push(job);
@@ -1146,6 +1152,326 @@ describe("createRenderer exporting a Video", () => {
     await handle(videoExportRequest);
 
     expect(replies.at(-1)).toMatchObject(failed);
+  });
+});
+
+function pool(overrides: Partial<RenderPool> = {}) {
+  const rendered: { picture: ImageBitmap; settings: FrameSettings }[] = [];
+  const made: VideoFrame[] = [];
+  const close = vi.fn();
+  const open: RenderPool = {
+    size: 3,
+    ready: Promise.resolve([false, false, false]),
+    render: async (picture, settings) => {
+      rendered.push({ picture, settings });
+      const frame = { close: vi.fn() } as unknown as VideoFrame;
+      made.push(frame);
+      return frame;
+    },
+    close,
+    ...overrides,
+  };
+  const renderPool = vi.fn(async (_grain?: ImageBitmap, _memory?: RenderMemory) => open);
+  return { renderPool, rendered, made, close };
+}
+
+const webglContext = () => ({ render: () => null, fits: () => true });
+
+function warnings() {
+  return vi.spyOn(console, "warn").mockImplementation(() => undefined);
+}
+
+describe("createRenderer exporting a Video on render workers", () => {
+  it("treats every Frame on the workers and releases them when the file is posted", async () => {
+    const { exportVideo, frames, treated, started } = exporter();
+    const { renderPool, rendered, made, close } = pool();
+    const { handle, replies, render, saved } = await loadedVideo({ exportVideo, renderPool });
+    render.mockClear();
+
+    await handle(videoExportRequest);
+
+    expect(started[0]).toMatchObject({ rendering: "pooled", maxFramesInFlight: 4 });
+    expect(rendered).toEqual(
+      frames.map((picture, index) => ({
+        picture,
+        settings: { size, stages: ALL_STAGES, grainSeed: Math.round(index * FRAME_SECONDS * 1000) },
+      })),
+    );
+    expect(treated).toEqual(made);
+    expect(render).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(replies.at(-1)).toEqual({
+      type: "exported",
+      job: 2,
+      of: "video",
+      blob: saved,
+      file: "export-1",
+    });
+  });
+
+  it("gives the workers the Grain texture", async () => {
+    const grain = bitmap(8, 8);
+    const { renderPool } = pool();
+    const { handle } = await loadedVideo({
+      exportVideo: exporter().exportVideo,
+      renderPool,
+      grain: async () => grain,
+    });
+
+    await handle(videoExportRequest);
+
+    expect(renderPool).toHaveBeenCalledWith(grain, expect.anything());
+  });
+
+  it("tells the workers how large an Export Frame and its flat picture are", async () => {
+    const { renderPool } = pool();
+    const { handle } = await loadedVideo({ exportVideo: exporter().exportVideo, renderPool });
+
+    await handle(videoExportRequest);
+
+    const [, memory] = renderPool.mock.calls[0] ?? [];
+    expect(memory).toEqual({
+      frame: { width: 30, height: 20 },
+      flat: flatSize(size, { width: 40, height: 30 }),
+      path: "cpu",
+    });
+  });
+
+  it("counts the Frames the workers have finished in its progress", async () => {
+    const { frames } = exporter();
+    const { renderPool } = pool();
+    const { handle, replies } = await loadedVideo({
+      renderPool,
+      exportVideo: async (job) => {
+        await Promise.all(frames.map((frame, index) => job.treat(frame, index * FRAME_SECONDS)));
+        job.onProgress(1);
+        return { type: "video/mp4", extension: "mp4", codec: "avc" };
+      },
+    });
+
+    await handle(videoExportRequest);
+
+    expect(replies.at(-2)).toEqual({ type: "progress", job: 2, progress: 1, frames: 3 });
+  });
+
+  it("treats the Frames itself, one at a time, where there is one worker", async () => {
+    const warn = warnings();
+    const { exportVideo, frames, started } = exporter();
+    const { handle, replies, render } = await loadedVideo({
+      exportVideo,
+      renderPool: async () => null,
+    });
+    render.mockClear();
+
+    await handle(videoExportRequest);
+
+    expect(started[0]?.rendering).toBe("in-thread");
+    expect(render.mock.calls.map(([, input]) => input.picture)).toEqual(frames);
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 2 });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("says nothing when the workers are used", async () => {
+    const warn = warnings();
+    const { renderPool } = pool();
+    const { handle } = await loadedVideo({ exportVideo: exporter().exportVideo, renderPool });
+
+    await handle(videoExportRequest);
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the workers have WebGL and it has none", [true, true, true], undefined, "in-thread"],
+    ["it has WebGL and the workers have none", [false, false, false], webglContext, "in-thread"],
+    ["one worker has no WebGL", [true, false, true], webglContext, "in-thread"],
+    ["they all have WebGL", [true, true, true], webglContext, "pooled"],
+    ["none has WebGL", [false, false, false], undefined, "pooled"],
+  ] as const)("when %s, renders %s", async (_case, webgl, createGl, rendering) => {
+    const warn = warnings();
+    const { exportVideo, started } = exporter();
+    const { renderPool, close } = pool({ ready: Promise.resolve(webgl) });
+    const { handle, replies } = await loadedVideo({
+      exportVideo,
+      renderPool,
+      ...(createGl && { createGl }),
+    });
+
+    await handle(videoExportRequest);
+
+    expect(started[0]?.rendering).toBe(rendering);
+    expect(close).toHaveBeenCalled();
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 2 });
+    expect(warn.mock.calls.length).toBe(rendering === "pooled" ? 0 : 1);
+    if (rendering === "in-thread")
+      expect(warn.mock.calls[0]?.[0]).toMatch(/^Exporting without render workers: they would draw/);
+  });
+
+  it("uses workers with WebGL for an Export so large that both sides draw without it", async () => {
+    const warn = warnings();
+    const { exportVideo, started } = exporter();
+    const { renderPool } = pool({ ready: Promise.resolve([true, true, true]) });
+    const { handle } = await loadedVideo({ exportVideo, renderPool });
+
+    await handle({ ...videoExportRequest, size: { width: 6000, height: 4000, unit: 1 } });
+
+    expect(started[0]?.rendering).toBe("pooled");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("reports a Frame too large for a worker's canvas as a size failure", async () => {
+    const { renderPool } = pool({
+      render: async () => {
+        throw new SizeError("The canvas is too large to back");
+      },
+    });
+    const { handle, replies } = await loadedVideo({
+      exportVideo: exporter().exportVideo,
+      renderPool,
+    });
+
+    await handle(videoExportRequest);
+
+    expect(replies.at(-1)).toEqual({
+      ...failed,
+      message: "The canvas is too large to back",
+      reason: "size",
+    });
+  });
+
+  it("fails the Export when a worker loses WebGL part of the way through", async () => {
+    const { exportVideo, started } = exporter();
+    const { renderPool, close } = pool({
+      render: async () => {
+        throw new GlLostError();
+      },
+    });
+    const { handle, replies, render } = await loadedVideo({ exportVideo, renderPool });
+    render.mockClear();
+
+    await handle(videoExportRequest);
+
+    expect(replies.at(-1)).toEqual({
+      ...failed,
+      message: "WebGL stopped working while the video was being exported",
+    });
+    expect(render).not.toHaveBeenCalled();
+    expect(started).toHaveLength(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["cannot be started", () => Promise.reject<RenderPool>(new Error("No workers here"))],
+    [
+      "never become ready",
+      () => pool({ ready: Promise.reject(new Error("A render worker failed")) }).renderPool(),
+    ],
+    [
+      "take too long to start",
+      () =>
+        pool({
+          ready: Promise.reject(new Error("The render workers took too long to start")),
+        }).renderPool(),
+    ],
+  ] as const)("treats the Frames itself when the workers %s", async (_case, renderPool) => {
+    const warn = warnings();
+    const { exportVideo, frames, started } = exporter();
+    const { handle, replies, render } = await loadedVideo({ exportVideo, renderPool });
+    render.mockClear();
+
+    await handle(videoExportRequest);
+
+    expect(started[0]?.rendering).toBe("in-thread");
+    expect(render.mock.calls.map(([, input]) => input.picture)).toEqual(frames);
+    expect(replies.at(-1)).toMatchObject({ type: "exported", job: 2 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/^Exporting without render workers: /);
+  });
+
+  it("fails once, deletes the file and releases the workers when a worker dies", async () => {
+    const { exportVideo, started } = exporter();
+    const { renderPool, close } = pool({
+      render: async () => {
+        throw new Error("A render worker failed");
+      },
+    });
+    const { handle, replies, events } = await loadedVideo({ exportVideo, renderPool });
+
+    await handle(videoExportRequest);
+
+    expect(replies.at(-1)).toEqual({ ...failed, message: "A render worker failed" });
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(started).toHaveLength(1);
+  });
+
+  it("releases the workers at once on cancel and posts nothing more", async () => {
+    const gate = deferred();
+    const { exportVideo, started } = exporter();
+    const { renderPool, close } = pool({
+      render: async () => {
+        await gate.promise;
+        throw new Error("The render workers have stopped");
+      },
+    });
+    const { handle, replies, events } = await loadedVideo({ exportVideo, renderPool });
+
+    const saving = handle(videoExportRequest);
+    await vi.waitFor(() => expect(started).toHaveLength(1));
+    expect(close).not.toHaveBeenCalled();
+    await handle({ type: "cancel", job: 3 });
+    expect(close).toHaveBeenCalled();
+    gate.resolve();
+    await saving;
+
+    expect(replies).toHaveLength(1);
+    expect(events).toEqual(["create", "close", "remove export-1"]);
+  });
+
+  it("releases workers that become ready after a cancel", async () => {
+    const gate = deferred();
+    const { exportVideo } = exporter();
+    const warn = warnings();
+    const { renderPool, close, rendered } = pool({
+      ready: gate.promise.then(() => [false, false, false]),
+    });
+    const { handle, replies } = await loadedVideo({ exportVideo, renderPool });
+
+    const saving = handle(videoExportRequest);
+    await vi.waitFor(() => expect(renderPool).toHaveBeenCalled());
+    await handle({ type: "cancel", job: 3 });
+    gate.resolve();
+    await saving;
+
+    expect(close).toHaveBeenCalled();
+    expect(rendered).toEqual([]);
+    expect(replies).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("sends no Frame to the workers once a later Export has begun", async () => {
+    const gate = deferred();
+    const close = vi.fn();
+    const frame = { width: 40, height: 30, close } as unknown as ImageBitmap;
+    const { renderPool, rendered } = pool();
+    const { handle, replies } = await loadedVideo({
+      renderPool,
+      exportVideo: async (job) => {
+        await gate.promise;
+        await job.treat(frame, 0);
+        return { type: "video/mp4", extension: "mp4", codec: "avc" };
+      },
+    });
+
+    const saving = handle(videoExportRequest);
+    await vi.waitFor(() => expect(renderPool).toHaveBeenCalled());
+    await handle({ ...exportRequest, job: 3 });
+    gate.resolve();
+    await saving;
+
+    expect(rendered).toEqual([]);
+    expect(close).toHaveBeenCalled();
+    expect(replies.filter((reply) => reply.type === "failed")).toEqual([]);
   });
 });
 

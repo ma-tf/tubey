@@ -39,6 +39,10 @@ export function isTubeReply(data: unknown): data is TubeReply {
   return typeof type === "string" && REPLY_TYPES.has(type) && typeof job === "number";
 }
 
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function replyKind(reply: TubeReply): JobKind {
   if (reply.type === "failed") return reply.kind;
   return reply.type === "exported" || reply.type === "progress" ? "export" : "screen";

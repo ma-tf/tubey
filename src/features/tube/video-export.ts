@@ -26,14 +26,21 @@ export type ExportFiles = {
   remove: (name: string) => Promise<void>;
 };
 
-export type VideoExportJob = {
+type VideoExportShared = {
   source: Blob;
   size: ExportSize;
-  treat: (frame: ImageBitmap, time: number) => Promise<Surface>;
   file: ExportFile;
   signal: AbortSignal;
   onProgress: (progress: number) => void;
 };
+
+type TreatFrame<Treated> = (frame: ImageBitmap, time: number) => Promise<Treated>;
+
+export type VideoExportJob = VideoExportShared &
+  (
+    | { rendering: "in-thread"; treat: TreatFrame<Surface> }
+    | { rendering: "pooled"; treat: TreatFrame<VideoFrame>; maxFramesInFlight: number }
+  );
 
 export type ExportSound = "copied" | "re-encoded" | "dropped";
 
