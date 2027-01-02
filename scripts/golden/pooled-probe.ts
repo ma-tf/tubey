@@ -1,8 +1,8 @@
 import type { ProbeReply, ProbeRequest } from "#golden/probe.ts";
 
-import { installProbe, readCounters, setFaults } from "#golden/probe.ts";
+import { installProbe, readCounters, sampledPixels, setFaults } from "#golden/probe.ts";
 
-export type PooledProbeRequest = ProbeRequest | { probe: "frame" };
+export type PooledProbeRequest = ProbeRequest | { probe: "frame" } | { probe: "samples" };
 
 type Scope = {
   VideoFrame: typeof VideoFrame;
@@ -37,8 +37,11 @@ scope.addEventListener("message", (event) => {
   const request = data as PooledProbeRequest;
   if (request.probe === "counters")
     return scope.postMessage({ probe: "counters", counters: readCounters() });
-  if (request.probe === "frame") {
-    const reply = handedPixels();
+  if (request.probe === "frame" || request.probe === "samples") {
+    const reply =
+      request.probe === "frame"
+        ? handedPixels()
+        : ({ probe: "screen", ...sampledPixels() } satisfies ProbeReply);
     return scope.postMessage(reply, reply.probe === "screen" ? [reply.data.buffer] : []);
   }
   if (request.probe === "faults") setFaults(request.faults);

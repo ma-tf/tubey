@@ -26,6 +26,14 @@ const CANVASES = ["HTMLCanvasElement", "OffscreenCanvas"];
 const counters: Counters = { glDraws: 0, arcs: 0, imagePuts: 0, filterGlows: 0 };
 const faults: Faults = {};
 const filters = new Map<Prototype, PropertyDescriptor>();
+let sampled: OffscreenCanvas | undefined;
+
+export function sampledPixels() {
+  const context = sampled?.getContext("2d", { willReadFrequently: true });
+  if (!sampled || !context) throw new Error("No samples have been given to WebGL");
+  const { width, height } = sampled;
+  return { width, height, data: context.getImageData(0, 0, width, height).data };
+}
 
 function intercept(
   owner: string,
@@ -100,6 +108,11 @@ export function observedPath(used: Counters): PathName | "unknown" {
 export function installProbe() {
   intercept("WebGL2RenderingContext", "drawArrays", (call) => {
     counters.glDraws += 1;
+    return call();
+  });
+  intercept("WebGL2RenderingContext", "texImage2D", (call, args) => {
+    const from = args.at(-1);
+    if (from instanceof OffscreenCanvas) sampled = from;
     return call();
   });
   for (const owner of CONTEXTS) {

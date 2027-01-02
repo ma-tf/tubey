@@ -15,6 +15,7 @@ import {
   decodeSource,
   encodeSurface,
   loadGrain,
+  loadGrainFile,
   pageGl,
   readPixels,
   renderDirect,
@@ -26,6 +27,7 @@ import {
   installProbe,
   observedPath,
   readCounters,
+  sampledPixels,
   setFaults,
 } from "#golden/probe.ts";
 import { sourceBlob } from "#golden/sources.ts";
@@ -178,7 +180,13 @@ function pooledWorker() {
       throw new Error("The render worker did not return the Frame it drew");
     return reply;
   };
-  return { ask, counters, handed, stop: () => worker.terminate() };
+  const pixels = async (probe: "frame" | "samples") => {
+    const reply = await ask({ probe });
+    if (!("probe" in reply) || reply.probe !== "screen")
+      throw new Error(`The render worker did not return its ${probe}`);
+    return reply;
+  };
+  return { ask, counters, handed, pixels, stop: () => worker.terminate() };
 }
 
 async function frameBytes(frame: VideoFrame): Promise<Uint8Array> {
@@ -214,11 +222,10 @@ async function expectSameAsInThread(
 
 const runPooled: Runner<"pooled"> = async (entry, keep) => {
   const source = await decoded(entry.source);
-  const grain = await createImageBitmap(await loadGrain());
   const { ask, counters, handed, stop } = pooledWorker();
   try {
     await ask({ probe: "faults", faults: { gl: !entry.gl } });
-    const ready = await ask({ type: "start", grain }, [grain]);
+    const ready = await ask({ type: "start", grain: await loadGrainFile() });
     if (!("type" in ready) || ready.type !== "ready" || ready.webgl !== entry.gl)
       throw new Error(`${entry.id} did not start as expected: ${JSON.stringify(ready)}`);
     const before = await counters();
@@ -242,6 +249,53 @@ const runPooled: Runner<"pooled"> = async (entry, keep) => {
   } finally {
     stop();
   }
+};
+
+const runSeeds: Runner<"seeds"> = async (entry) => {
+  const { ask, pixels, stop } = pooledWorker();
+  const differing: string[] = [];
+  try {
+    const ready = await ask({ type: "start", grain: await loadGrainFile() });
+    if (!("type" in ready) || ready.type !== "ready" || !ready.webgl)
+      throw new Error(`${entry.id} did not start as expected: ${JSON.stringify(ready)}`);
+    const frame = { size: entry.size, stages: ALL_STAGES };
+    for (const grainSeed of entry.seeds) {
+      const picture = await decoded(entry.source);
+      const reply = await ask({ type: "frame", id: grainSeed, picture, ...frame, grainSeed }, [
+        picture,
+      ]);
+      if (!("type" in reply) || reply.type !== "frame")
+        throw new Error(`${entry.id} seed ${grainSeed}: ${JSON.stringify(reply)}`);
+      const theirs = {
+        frame: await frameBytes(reply.frame),
+        samples: (await pixels("samples")).data,
+        canvas: (await pixels("frame")).data,
+      };
+      const target = await renderDirect({
+        source: await decoded(entry.source),
+        grain: await loadGrain(),
+        ...frame,
+        readback: true,
+        gl: pageGl(),
+        grainSeed,
+      });
+      const own = {
+        frame: await frameBytes(new VideoFrame(target as OffscreenCanvas, { timestamp: 0 })),
+        samples: sampledPixels().data,
+        canvas: readPixels(target, true).data,
+      };
+      const parts = (["samples", "canvas", "frame"] as const).filter(
+        (part) => !sameBytes(own[part], theirs[part]),
+      );
+      if (parts.length > 0) differing.push(`seed ${grainSeed} (${parts.join(", ")})`);
+    }
+  } finally {
+    stop();
+  }
+  if (differing.length > 0)
+    throw new Error(
+      `the render worker and the in-thread renderer disagree at ${differing.join("; ")}`,
+    );
 };
 
 async function load(client: Client, job: number, step: Extract<Step, { do: "load" }>) {
@@ -297,6 +351,7 @@ const RUNNERS: { [Name in Kind]: Runner<Name> } = {
   triads: runTriads,
   encode: runEncode,
   pooled: runPooled,
+  seeds: runSeeds,
   protocol: runProtocol,
 };
 

@@ -74,14 +74,30 @@ export function canvasBacked(surface: Surface): boolean {
   }
 }
 
-export async function loadBitmap(url: string): Promise<ImageBitmap | undefined> {
+export async function loadFile(url: string): Promise<Blob | undefined> {
   try {
     const response = await fetch(url, { mode: "cors", signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return undefined;
-    return await createImageBitmap(await response.blob());
+    return await response.blob();
   } catch {
     return undefined;
   }
+}
+
+export function decodeBitmap(file: Blob): Promise<ImageBitmap> {
+  return createImageBitmap(file);
+}
+
+export async function bitmapOf(file: Blob | undefined): Promise<ImageBitmap | undefined> {
+  try {
+    return file && (await decodeBitmap(file));
+  } catch {
+    return undefined;
+  }
+}
+
+export async function loadBitmap(url: string): Promise<ImageBitmap | undefined> {
+  return bitmapOf(await loadFile(url));
 }
 
 export function decodeFile(file: Blob): Promise<ImageBitmap> {

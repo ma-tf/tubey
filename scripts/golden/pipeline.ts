@@ -15,6 +15,7 @@ import {
   decodeFile,
   documentSurface,
   loadBitmap,
+  loadFile,
   offscreenSurface,
 } from "@features/tube/surface";
 import { GRAIN_SRC, paintTriads } from "@features/tube/triads";
@@ -86,6 +87,12 @@ export function loadGrain(): Promise<ImageBitmap> {
     return bitmap;
   });
   return grain;
+}
+
+export async function loadGrainFile(): Promise<Blob> {
+  const file = await loadFile(GRAIN_SRC);
+  if (!file) throw new Error(`The grain file did not load from ${GRAIN_SRC}`);
+  return file;
 }
 
 export function pageGl(): TriadGl {
