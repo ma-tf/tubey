@@ -4,6 +4,7 @@ import type { JobKind } from "@features/tube/jobs";
 import type { ExportSize } from "@features/tube/limits";
 import type { FailureReason, TubeReply, TubeRequest, RenderSize } from "@features/tube/protocol";
 import type { RenderInput } from "@features/tube/render";
+import type { OpenRenderPool, RenderPool } from "@features/tube/render-pool";
 import type { Stages } from "@features/tube/stages";
 import type { CreateSurface, Surface } from "@features/tube/surface";
 import type { OpenVideo, OpenedVideo } from "@features/tube/video";
@@ -13,7 +14,15 @@ import { encodedSize } from "@features/tube/encoded-size";
 import { encodeImage } from "@features/tube/encoders";
 import { createTriadGl } from "@features/tube/gl";
 import { createJobTracker } from "@features/tube/jobs";
-import { renderTube, SizeError } from "@features/tube/render";
+import { messageOf } from "@features/tube/protocol";
+import {
+  exportPath,
+  flatSize,
+  renderExportFrame,
+  renderTube,
+  SizeError,
+} from "@features/tube/render";
+import { maxFramesInFlight } from "@features/tube/render-pool";
 import { sourceKind } from "@features/tube/source";
 import { canvasBacked, context2d, decodeFile, loadBitmap } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
@@ -32,10 +41,10 @@ export type RendererDeps = {
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
   toBlob?: (surface: Surface, type: ImageType) => Promise<Blob | null>;
   createGl?: () => TriadGl | null;
+  renderPool?: OpenRenderPool;
 };
 
 type Drawing = {
-  kind: JobKind;
   job: number;
   size: RenderSize;
   target: Surface;
@@ -101,8 +110,7 @@ export function createRenderer(deps: RendererDeps) {
   const grainSeedAt = (time: number | undefined) =>
     video && time !== undefined ? timeSeed(time) : undefined;
 
-  const draw = async ({
-    kind,
+  const drawScreen = async ({
     job,
     size,
     target,
@@ -116,15 +124,36 @@ export function createRenderer(deps: RendererDeps) {
       grain: await grainFor(),
       ...size,
       createSurface: deps.createSurface,
-      readback: kind === "export",
+      readback: false,
       gl: glFor(),
       stages,
       grainSeed,
-      isStale: () => !jobs.isCurrent(kind, job),
+      isStale: () => !jobs.isCurrent("screen", job),
     };
     const drawn = !input.isStale() && (await render(target, input)) && !input.isStale();
-    if (drawn && kind === "screen") showUntreated(current, size);
+    if (drawn) showUntreated(current, size);
     return drawn;
+  };
+
+  const drawExport = async ({
+    job,
+    size,
+    target,
+    stages,
+    picture: current,
+    grainSeed,
+  }: Drawing) => {
+    if (!current) throw new Error("The export did not render");
+    await renderExportFrame(render, target, {
+      picture: current,
+      grain: await grainFor(),
+      size,
+      createSurface: deps.createSurface,
+      gl: glFor(),
+      stages,
+      grainSeed,
+      isStale: () => !jobs.isCurrent("export", job),
+    });
   };
 
   const loadVideo = async (job: number, file: Blob) => {
@@ -197,8 +226,7 @@ export function createRenderer(deps: RendererDeps) {
     if (!canvas) throw new Error("No canvas is attached");
     const frame = time === undefined ? undefined : await frameFor(job, time);
     try {
-      const drawn = await draw({
-        kind: "screen",
+      const drawn = await drawScreen({
         job,
         size,
         target: canvas,
@@ -224,8 +252,7 @@ export function createRenderer(deps: RendererDeps) {
     const target = deps.createSurface(size.width, size.height);
     if (!canvasBacked(target)) throw new SizeError("The canvas is too large to back");
     const grainSeed = grainSeedAt(shownTime);
-    if (!(await draw({ kind: "export", job, size, target, stages, picture, grainSeed })))
-      throw new Error("The export did not render");
+    await drawExport({ job, size, target, stages, picture, grainSeed });
     const blob = await toBlob(target, format);
     if (!blob) throw new Error("The image could not be encoded");
     const saved = await encodedSize(blob);
@@ -233,6 +260,31 @@ export function createRenderer(deps: RendererDeps) {
       throw new SizeError("The saved image was the wrong size");
     if (jobs.isCurrent("export", job))
       deps.post({ type: "exported", job, of: video ? "frame" : "still", blob });
+  };
+
+  const openPool = async (signal: AbortSignal, size: RenderSize) => {
+    const current = video;
+    if (!deps.renderPool || !current || signal.aborted) return null;
+    let pool: RenderPool | null = null;
+    try {
+      const path = exportPath(glFor() !== null, size);
+      pool = await deps.renderPool(await grainFor(), {
+        frame: { width: size.width, height: size.height },
+        flat: flatSize(size, current),
+        path,
+      });
+      if (!pool) return null;
+      signal.addEventListener("abort", pool.close, { once: true });
+      if (signal.aborted) pool.close();
+      const theirs = (await pool.ready).map((webgl) => exportPath(webgl, size));
+      if (theirs.some((other) => other !== path))
+        throw new Error(`they would draw with ${theirs.join(", ")} but this worker with ${path}`);
+      return pool;
+    } catch (error) {
+      pool?.close();
+      if (!signal.aborted) console.warn(`Exporting without render workers: ${messageOf(error)}`);
+      return null;
+    }
   };
 
   const renderVideoExport = async (job: number, size: RenderSize, stages: Stages) => {
@@ -251,22 +303,42 @@ export function createRenderer(deps: RendererDeps) {
       exportAbort = stop;
     } else stop.abort();
     let frames = 0;
-    const treat = async (frame: ImageBitmap, time: number) => {
-      try {
-        const grainSeed = grainSeedAt(time);
-        if (!(await draw({ kind: "export", job, size, target, stages, picture: frame, grainSeed })))
+    const treatWith =
+      <Treated>(
+        treatFrame: (frame: ImageBitmap, grainSeed: number | undefined) => Promise<Treated>,
+      ) =>
+      async (frame: ImageBitmap, time: number) => {
+        if (!jobs.isCurrent("export", job)) {
+          frame.close();
           throw new Error("The export did not render");
+        }
+        const treated = await treatFrame(frame, grainSeedAt(time));
         frames += 1;
+        return treated;
+      };
+    const treat = treatWith(async (frame, grainSeed) => {
+      try {
+        await drawExport({ job, size, target, stages, picture: frame, grainSeed });
         return target;
       } finally {
         frame.close();
       }
-    };
+    });
+    const treatOn = (pool: RenderPool) =>
+      treatWith((frame, grainSeed) => pool.render(frame, { size, stages, grainSeed }));
+    const pool = await openPool(stop.signal, size);
+    const rendering = pool
+      ? {
+          rendering: "pooled" as const,
+          treat: treatOn(pool),
+          maxFramesInFlight: maxFramesInFlight(pool.size),
+        }
+      : { rendering: "in-thread" as const, treat };
     try {
       const { type, sound } = await deps.exportVideo({
         source,
         size: { width: size.width, height: size.height },
-        treat,
+        ...rendering,
         file,
         signal: stop.signal,
         onProgress: (progress) => {
@@ -290,6 +362,8 @@ export function createRenderer(deps: RendererDeps) {
       file.close();
       await deps.files.remove(file.name).catch(() => undefined);
       throw error;
+    } finally {
+      pool?.close();
     }
   };
 
@@ -330,9 +404,14 @@ export function createRenderer(deps: RendererDeps) {
       await task();
     } catch (error) {
       if (!jobs.isCurrent(kind, job)) return;
-      const message = error instanceof Error ? error.message : String(error);
       const reason = failureReason(error);
-      deps.post({ type: "failed", job, kind, message, ...(reason && { reason }) });
+      deps.post({
+        type: "failed",
+        job,
+        kind,
+        message: messageOf(error),
+        ...(reason && { reason }),
+      });
     }
   };
 
@@ -373,7 +452,8 @@ export function createRenderer(deps: RendererDeps) {
 export function createTubeRenderer(
   post: RendererDeps["post"],
   createSurface: CreateSurface,
-  video?: Required<Pick<RendererDeps, "openVideo" | "exportVideo" | "probeVideo" | "files">>,
+  video?: Required<Pick<RendererDeps, "openVideo" | "exportVideo" | "probeVideo" | "files">> &
+    Pick<RendererDeps, "renderPool">,
 ) {
   return createRenderer({
     post,

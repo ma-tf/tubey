@@ -157,6 +157,7 @@ async function shoot(scenario: Scenario, shot: Shot): Promise<Timings> {
       marks.glEnd = now();
       return lit;
     },
+    fits: rig.gl.fits,
   };
   const started = now();
   await renderDirect({

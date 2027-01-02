@@ -836,6 +836,42 @@
       "bytesSha256": "9f87c15293efe1e6a41d26bd67371c72e32ac10b6c2540d2a4e287095412cf36",
       "bytes": 18692
     },
+    "pooled/cat/cpu/1080x720@1.2": {
+      "width": 1080,
+      "height": 720,
+      "sha256": "620338af2023f5e9ccdd7a46411d7496ab61f63f67cf076728060d6d69f1467a",
+      "path": "cpu"
+    },
+    "pooled/cat/gl/1080x720@1.2": {
+      "width": 1080,
+      "height": 720,
+      "sha256": "22e8d91cfa314695702f37b9fe2b5519d624f072af137f7bd104006ab0319be3",
+      "path": "gl"
+    },
+    "pooled/small/cpu/960x720@3.6/grain-seed-1": {
+      "width": 960,
+      "height": 720,
+      "sha256": "a4d2f74f24f7280b51c9b4a4aceddf6959047ece8a2969a2ab87c1736cad0b58",
+      "path": "cpu"
+    },
+    "pooled/small/cpu/960x720@3.6/grain-seed-2": {
+      "width": 960,
+      "height": 720,
+      "sha256": "bd87f8daf89d179f66b24518cd75edebff11eafa6d19304cfbeba03cca101e42",
+      "path": "cpu"
+    },
+    "pooled/small/gl/960x720@3.6/grain-seed-1": {
+      "width": 960,
+      "height": 720,
+      "sha256": "75a57b6c90bbe2e19b024616ac41122719e375dc3ca763e76284eac711939241",
+      "path": "gl"
+    },
+    "pooled/small/gl/960x720@3.6/grain-seed-2": {
+      "width": 960,
+      "height": 720,
+      "sha256": "3a51b52d40317667acd79914651f439d87c41d5f50e4ca38fddf1656471429a1",
+      "path": "gl"
+    },
     "protocol/local/bars-cpu/full": {
       "width": 192,
       "height": 144,

@@ -20,7 +20,7 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 ## Layout
 
 - `src/features/tube/` — the effect: components, hook, renderer, WebGL2
-  shader and the worker (`tube.worker.ts`)
+  shader and the main worker (`tube.worker.ts`)
 - `src/features/tube/source.ts` — the kinds of Source (Still, Video) and how
   a file is told apart
 - `src/features/tube/video.ts` — the opened-Video interface the renderer
@@ -31,6 +31,10 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
 - `src/features/tube/video-export.ts` — Video Export without a browser: its
   types, format and bitrate choice, even sizes, the resolution choices, the
   sound outcome, the conversion timing and the time-remaining estimate
+- `src/features/tube/render-pool.ts`, `render.worker.ts` — the render workers
+  a Video Export treats its Frames on, and the worker each one runs
+- `src/features/tube/frame-window.ts` — keeps the Frames of a Video Export in
+  order, and bounds how many are in flight, while render workers treat them
 - `src/features/tube/stages.ts` — the switchable Stages of the Effect and
   their saved choice
 - `src/features/tube/export-files.ts`, `export-sweep.ts` — temporary Export
@@ -46,13 +50,13 @@ Vite+ docs live in `node_modules/vite-plus/docs`.
   keeps plain words ("image", "video", "frame")
 - `docs/adr/` — architecture decision records
 
-Video runs only in the worker, through WebCodecs. It has no main-thread
+Video runs only in workers, through WebCodecs. It has no main-thread
 fallback (`docs/adr/0001-video-through-webcodecs.md`): the local transport
 passes no Video dependencies, so such browsers handle Stills only.
 
 Import through the path aliases (`@/`, `@assets/`, `@components/`,
-`@features/`), not relative paths. The one exception is the worker URL in
-`transport.ts`, which stays relative so Vite emits the worker chunk.
+`@features/`), not relative paths. The one exception is a worker URL, which
+stays relative so Vite emits the worker chunk.
 
 ## Conventions
 

@@ -1,6 +1,12 @@
-import type { ExportVideo, ProbeVideo } from "@features/tube/video-export";
-import type { InputVideoTrack, StreamTargetChunk } from "mediabunny";
+import type {
+  ExportVideo,
+  ProbeVideo,
+  VideoExportJob,
+  VideoFormat,
+} from "@features/tube/video-export";
+import type { ConversionVideoOptions, Input, InputVideoTrack, StreamTargetChunk } from "mediabunny";
 
+import { frameWindow } from "@features/tube/frame-window";
 import { SizeError } from "@features/tube/render";
 import {
   chooseVideoFormat,
@@ -16,9 +22,11 @@ import {
   Conversion,
   EncodedAudioPacketSource,
   Mp4OutputFormat,
+  NullTarget,
   Output,
   Quality,
   StreamTarget,
+  VideoSample,
   WebMOutputFormat,
   canEncodeVideo,
 } from "mediabunny";
@@ -55,6 +63,75 @@ async function readFrameRate(source: Blob): Promise<number> {
   }
 }
 
+type Process = NonNullable<ConversionVideoOptions["process"]>;
+
+type TrackFrames = { process: Process; finish: () => Promise<void>; stop: () => void };
+
+type TreatedTrack = {
+  input: Input;
+  track: InputVideoTrack;
+  codec: VideoFormat["codec"];
+  options: ConversionVideoOptions;
+};
+
+const outputFormat = (codec: VideoFormat["codec"]) =>
+  codec === "avc" ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat();
+
+const onlyTrack =
+  (track: InputVideoTrack, options: ConversionVideoOptions) => (candidate: InputVideoTrack) =>
+    candidate.id === track.id ? options : { discard: true };
+
+function inThreadFrames(job: Extract<VideoExportJob, { rendering: "in-thread" }>): TrackFrames {
+  const paint = framePainter();
+  return {
+    process: (sample) => job.treat(paint(sample), sample.timestamp),
+    finish: () => Promise.resolve(),
+    stop: () => undefined,
+  };
+}
+
+async function pooledFrames(
+  job: Extract<VideoExportJob, { rendering: "pooled" }>,
+  { input, track, codec, options }: TreatedTrack,
+): Promise<TrackFrames> {
+  const window = frameWindow<VideoFrame>(job.maxFramesInFlight);
+  const paint = framePainter();
+  const ahead = await Conversion.init({
+    input,
+    output: new Output({ format: outputFormat(codec), target: new NullTarget() }),
+    showWarnings: false,
+    ...conversionTiming(),
+    audio: { discard: true },
+    video: onlyTrack(track, {
+      ...options,
+      process: async (sample) => {
+        await window.add(sample.timestamp, job.treat(paint(sample), sample.timestamp));
+        return null;
+      },
+    }),
+  });
+  if (!ahead.isValid) throw new Error("This video cannot be exported in this browser");
+  let reading: Promise<void> | undefined;
+  let stopped = false;
+  return {
+    process: async (sample) => {
+      reading ??= ahead.execute().then(window.end, window.fail);
+      const { timestamp, duration } = sample;
+      return new VideoSample(await window.take(timestamp), { timestamp, duration });
+    },
+    finish: async () => {
+      window.finish();
+      await reading;
+    },
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      window.discard();
+      void ahead.cancel().catch(() => undefined);
+    },
+  };
+}
+
 export const probeVideoFile: ProbeVideo = async (source, size) => {
   const bitrate = videoBitrate(
     size.width,
@@ -65,14 +142,8 @@ export const probeVideoFile: ProbeVideo = async (source, size) => {
   return (await encodesVideo()) ? "rejected" : "no-encoder";
 };
 
-export const exportVideoFile: ExportVideo = async ({
-  source,
-  size,
-  treat,
-  file,
-  signal,
-  onProgress,
-}) => {
+export const exportVideoFile: ExportVideo = async (job) => {
+  const { source, size, file, signal, onProgress } = job;
   const { input, track } = await openVideoInput(source);
   try {
     const audio = await input.getPrimaryAudioTrack();
@@ -85,13 +156,16 @@ export const exportVideoFile: ExportVideo = async ({
       throw new Error(NO_ENCODER);
     }
 
-    const paint = framePainter();
+    const options = { ...treatedTrackOptions(format.codec, size), quality };
+    const frames =
+      job.rendering === "pooled"
+        ? await pooledFrames(job, { input, track, codec: format.codec, options })
+        : inThreadFrames(job);
     const writable = new WritableStream<StreamTargetChunk>({
       write: (chunk) => file.write(chunk.data, chunk.position),
     });
     const output = new Output({
-      format:
-        format.codec === "avc" ? new Mp4OutputFormat({ fastStart: false }) : new WebMOutputFormat(),
+      format: outputFormat(format.codec),
       target: new StreamTarget(writable, { chunked: true, chunkSize: CHUNK_SIZE }),
     });
     const conversion = await Conversion.init({
@@ -100,15 +174,7 @@ export const exportVideoFile: ExportVideo = async ({
       showWarnings: false,
       ...conversionTiming(),
       audio: (candidate) => (candidate.id === audio?.id ? {} : { discard: true }),
-      video: (candidate) =>
-        candidate.id === track.id
-          ? {
-              ...treatedTrackOptions(format.codec, size),
-              quality,
-              process: (sample) =>
-                treat(paint(sample), sample.timestamp) as Promise<OffscreenCanvas>,
-            }
-          : { discard: true },
+      video: onlyTrack(track, { ...options, process: frames.process }),
     });
     if (!conversion.isValid) throw new Error("This video cannot be exported in this browser");
     const sound = exportSound(
@@ -117,14 +183,19 @@ export const exportVideoFile: ExportVideo = async ({
         copied: output.tracks.some((made) => made.source instanceof EncodedAudioPacketSource),
       },
     );
-    const cancel = () => void conversion.cancel().catch(() => undefined);
+    const cancel = () => {
+      frames.stop();
+      void conversion.cancel().catch(() => undefined);
+    };
     signal.addEventListener("abort", cancel);
     conversion.onProgress = onProgress;
     try {
       signal.throwIfAborted();
       await conversion.execute();
+      await frames.finish();
     } finally {
       signal.removeEventListener("abort", cancel);
+      frames.stop();
     }
     return sound ? { ...format, sound } : format;
   } finally {

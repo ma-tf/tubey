@@ -1,8 +1,11 @@
+import type { PoolReply, PoolRequest } from "@features/tube/render-pool";
+
 import { ALL_STAGES } from "@features/tube/stages";
 
 import type { Case, Step } from "#golden/cases.ts";
 import type { Client, Pixels } from "#golden/pipeline.ts";
-import type { Counters, PathName } from "#golden/probe.ts";
+import type { PooledProbeRequest } from "#golden/pooled-probe.ts";
+import type { Counters, PathName, ProbeReply } from "#golden/probe.ts";
 
 import { runBench, SCENARIO_NAMES } from "#golden/bench.ts";
 import { CASES } from "#golden/cases.ts";
@@ -149,6 +152,98 @@ const runEncode: Runner<"encode"> = async (entry, keep) => {
   source.close();
 };
 
+type PooledReply = PoolReply | ProbeReply;
+
+function pooledWorker() {
+  const worker = new Worker(new URL("./pooled.worker.ts", import.meta.url), { type: "module" });
+  const ask = (request: PoolRequest | PooledProbeRequest, transfer: Transferable[] = []) =>
+    new Promise<PooledReply>((resolve, reject) => {
+      worker.addEventListener("message", (event) => resolve(event.data as PooledReply), {
+        once: true,
+      });
+      worker.addEventListener("error", (event) => reject(new Error(`Worker: ${event.message}`)), {
+        once: true,
+      });
+      worker.postMessage(request, transfer);
+    });
+  const counters = async () => {
+    const reply = await ask({ probe: "counters" });
+    if (!("probe" in reply) || reply.probe !== "counters")
+      throw new Error("The render worker did not return its counters");
+    return reply.counters;
+  };
+  const handed = async () => {
+    const reply = await ask({ probe: "frame" });
+    if (!("probe" in reply) || reply.probe !== "screen")
+      throw new Error("The render worker did not return the Frame it drew");
+    return reply;
+  };
+  return { ask, counters, handed, stop: () => worker.terminate() };
+}
+
+async function frameBytes(frame: VideoFrame): Promise<Uint8Array> {
+  const bytes = new Uint8Array(frame.displayWidth * frame.displayHeight * 4);
+  await frame.copyTo(bytes, { format: "RGBA" });
+  frame.close();
+  return bytes;
+}
+
+function sameBytes(one: Uint8Array | Uint8ClampedArray, other: Uint8Array | Uint8ClampedArray) {
+  return one.length === other.length && one.every((byte, index) => byte === other[index]);
+}
+
+async function expectSameAsInThread(
+  entry: Extract<Case, { kind: "pooled" }>,
+  pooled: { frame: VideoFrame; target: Pixels },
+) {
+  const target = await renderDirect({
+    source: await decoded(entry.source),
+    grain: await loadGrain(),
+    size: entry.size,
+    readback: true,
+    gl: entry.gl ? pageGl() : null,
+    stages: ALL_STAGES,
+    ...(entry.grainSeed !== undefined && { grainSeed: entry.grainSeed }),
+  });
+  const own = await frameBytes(new VideoFrame(target as OffscreenCanvas, { timestamp: 0 }));
+  if (!sameBytes(own, await frameBytes(pooled.frame)))
+    throw new Error(`${entry.id}: the Frame from the render worker is not the in-thread Frame`);
+  if (!sameBytes(readPixels(target, true).data, pooled.target.data))
+    throw new Error(`${entry.id}: the render worker's canvas is not the in-thread canvas`);
+}
+
+const runPooled: Runner<"pooled"> = async (entry, keep) => {
+  const source = await decoded(entry.source);
+  const grain = await createImageBitmap(await loadGrain());
+  const { ask, counters, handed, stop } = pooledWorker();
+  try {
+    await ask({ probe: "faults", faults: { gl: !entry.gl } });
+    const ready = await ask({ type: "start", grain }, [grain]);
+    if (!("type" in ready) || ready.type !== "ready" || ready.webgl !== entry.gl)
+      throw new Error(`${entry.id} did not start as expected: ${JSON.stringify(ready)}`);
+    const before = await counters();
+    const reply = await ask(
+      {
+        type: "frame",
+        id: 1,
+        picture: source,
+        size: entry.size,
+        stages: ALL_STAGES,
+        grainSeed: entry.grainSeed,
+      },
+      [source],
+    );
+    if (!("type" in reply) || reply.type !== "frame")
+      throw new Error(`${entry.id}: ${JSON.stringify(reply)}`);
+    expectPath(entry.id, entry.path, countersSince(before, await counters()));
+    const target = await handed();
+    await expectSameAsInThread(entry, { frame: reply.frame, target });
+    await keepPixels(keep, entry.id, target, entry.path);
+  } finally {
+    stop();
+  }
+};
+
 async function load(client: Client, job: number, step: Extract<Step, { do: "load" }>) {
   client.send({ type: "load", job, file: await sourceBlob(step.source) });
   const reply = await client.reply(job);
@@ -201,6 +296,7 @@ const RUNNERS: { [Name in Kind]: Runner<Name> } = {
   direct: runDirect,
   triads: runTriads,
   encode: runEncode,
+  pooled: runPooled,
   protocol: runProtocol,
 };
 
@@ -222,6 +318,7 @@ async function run(id: string) {
 }
 
 function twins(entry: Case): [string, string][] {
+  if (entry.kind === "pooled") return [[entry.id, entry.sameAs]];
   if (entry.kind !== "protocol") return [];
   return entry.steps.flatMap((step): [string, string][] =>
     step.do !== "load" && step.do !== "warm" && step.sameAs

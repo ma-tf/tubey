@@ -14,6 +14,12 @@ export const GRAIN_SRC = new URL(grainUrl, import.meta.url).href;
 
 const SLICE_MS = 40;
 
+export class GlLostError extends Error {
+  constructor() {
+    super("WebGL stopped working while the video was being exported");
+  }
+}
+
 export type TriadOptions = {
   source: CanvasImageSource;
   grain: ImageBitmap | undefined;
@@ -24,6 +30,7 @@ export type TriadOptions = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
+  glRequired?: boolean | undefined;
   stages: Stages;
   grainSeed?: number | undefined;
 };
@@ -179,6 +186,7 @@ export async function paintTriads(target: Surface, options: TriadOptions): Promi
   const { stages } = options;
   const lit = options.gl?.render(samples, grid, glowBlur(options.pixelScale), stages);
   if (lit) return options.isStale() ? null : lit;
+  if (options.glRequired && options.gl?.fits(grid)) throw new GlLostError();
   const key = JSON.stringify([grid, triadPaintKey(stages)]);
   const kept = options.readback ? undefined : litCache.get(samples);
   if (kept?.key === key) return kept.lit;

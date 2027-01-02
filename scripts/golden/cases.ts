@@ -40,6 +40,15 @@ export type Case = Shared &
     | ({ kind: "triads"; path: PathName; readback: boolean } & TriadsSpec)
     | { kind: "protocol"; client: ClientKind; faults?: Faults; steps: Step[]; captures?: string }
     | { kind: "encode"; source: SourceName; size: Size; format: string }
+    | {
+        kind: "pooled";
+        source: SourceName;
+        gl: boolean;
+        size: Size;
+        grainSeed?: number;
+        path: PathName;
+        sameAs: string;
+      }
   );
 
 const EXPORT_SCALES = [3, 1, 0.5];
@@ -255,6 +264,38 @@ function grainMatrix(): Case[] {
       direct({ source: "small", gl, grain: true, mode: "export", size: SMALL_FULL, grainSeed }),
     ),
   );
+}
+
+function pooled(spec: DirectSpec): Case {
+  const { source, gl, size, grainSeed } = spec;
+  const seed = grainSeed === undefined ? "" : `/grain-seed-${grainSeed}`;
+  return {
+    id: `pooled/${source}/${gl ? "gl" : "cpu"}/${sizeLabel(size)}${seed}`,
+    kind: "pooled",
+    source,
+    gl,
+    size,
+    ...(grainSeed !== undefined && { grainSeed }),
+    path: pathOf(spec),
+    sameAs: directId(spec),
+  };
+}
+
+function pooledMatrix(): Case[] {
+  const frame = (source: SourceName, size: Size, gl: boolean, grainSeed?: number) =>
+    pooled({
+      source,
+      gl,
+      grain: true,
+      mode: "export",
+      size,
+      ...(grainSeed !== undefined && { grainSeed }),
+    });
+  return [true, false].flatMap((gl) => [
+    frame("small", SMALL_FULL, gl, 1),
+    frame("small", SMALL_FULL, gl, 2),
+    frame("cat", CAT_SINGLE, gl),
+  ]);
 }
 
 function triadsMatrix(): Case[] {
@@ -497,6 +538,7 @@ export const CASES: Case[] = [
   ...fallbackMatrix(),
   ...stagesMatrix(),
   ...grainMatrix(),
+  ...pooledMatrix(),
   ...triadsMatrix(),
   ...protocolMatrix(),
   ...encodeMatrix(),

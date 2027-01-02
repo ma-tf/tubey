@@ -1,5 +1,8 @@
-import { grainPlacement, grainRect } from "@features/tube/triads";
-import { describe, expect, it } from "vite-plus/test";
+import type { TriadOptions } from "@features/tube/triads";
+
+import { ALL_STAGES } from "@features/tube/stages";
+import { GlLostError, grainPlacement, grainRect, paintTriads } from "@features/tube/triads";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 describe("grainRect", () => {
   it("covers the sample grid and centres the grain", () => {
@@ -44,5 +47,76 @@ describe("grainPlacement", () => {
 
     expect(spots.size).toBe(200);
     expect(flips.size).toBe(4);
+  });
+});
+
+describe("paintTriads with WebGL", () => {
+  const context = () =>
+    new Proxy(
+      {},
+      {
+        get: (_target, name) =>
+          name === "getImageData"
+            ? (_x: number, _y: number, width: number, height: number) => ({
+                width,
+                height,
+                data: new Uint8ClampedArray(width * height * 4),
+              })
+            : () => undefined,
+        set: () => true,
+      },
+    );
+  const createSurface = (width: number, height: number) =>
+    ({ width, height, getContext: context }) as unknown as OffscreenCanvas;
+  const options = (more: Partial<TriadOptions>): TriadOptions => ({
+    source: { width: 2, height: 2 } as unknown as ImageBitmap,
+    grain: undefined,
+    width: 6,
+    height: 6,
+    pixelScale: 1,
+    createSurface,
+    isStale: () => false,
+    readback: true,
+    stages: { ...ALL_STAGES, glow: false },
+    ...more,
+  });
+  const lit = createSurface(6, 6);
+
+  it("uses the picture WebGL draws", async () => {
+    const gl = { render: vi.fn(() => lit), fits: () => true };
+
+    await expect(paintTriads(createSurface(1, 1), options({ gl, glRequired: true }))).resolves.toBe(
+      lit,
+    );
+  });
+
+  it("paints without WebGL when WebGL draws nothing", async () => {
+    const gl = { render: vi.fn(() => null), fits: () => true };
+    const target = createSurface(1, 1);
+
+    await expect(paintTriads(target, options({ gl }))).resolves.toBe(target);
+  });
+
+  it("fails instead where WebGL is required and draws nothing", async () => {
+    const gl = { render: vi.fn(() => null), fits: () => true };
+
+    await expect(
+      paintTriads(createSurface(1, 1), options({ gl, glRequired: true })),
+    ).rejects.toBeInstanceOf(GlLostError);
+  });
+
+  it("still paints without WebGL where the picture is too large for WebGL", async () => {
+    const gl = { render: vi.fn(() => null), fits: () => false };
+    const target = createSurface(1, 1);
+
+    await expect(paintTriads(target, options({ gl, glRequired: true }))).resolves.toBe(target);
+  });
+
+  it("paints without WebGL where there is no context, required or not", async () => {
+    const target = createSurface(1, 1);
+
+    await expect(paintTriads(target, options({ gl: null, glRequired: true }))).resolves.toBe(
+      target,
+    );
   });
 });

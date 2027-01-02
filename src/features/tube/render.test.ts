@@ -1,7 +1,9 @@
 import {
   cpuExport,
   displaySize,
+  exportPath,
   exportSize,
+  flatSize,
   flatWidth,
   isLargeSource,
   RESOLUTIONS,
@@ -84,5 +86,37 @@ describe("flatWidth", () => {
   it("caps supersampling at 4096 pixels but never goes below the output", () => {
     expect(flatWidth(700, 15600, 6)).toBe(4096);
     expect(flatWidth(6000, 15600, 6)).toBe(6000);
+  });
+});
+
+describe("exportPath", () => {
+  it("draws an Export with WebGL where there is a context", () => {
+    expect(exportPath(true, { width: 1280, height: 720 })).toBe("webgl");
+    expect(exportPath(true, { width: 4096, height: 4096 })).toBe("webgl");
+  });
+
+  it("draws without WebGL where there is no context", () => {
+    expect(exportPath(false, { width: 1280, height: 720 })).toBe("cpu");
+  });
+
+  it("draws an Export over sixteen megapixels without WebGL, context or not", () => {
+    expect(exportPath(true, { width: 4096, height: 4097 })).toBe("cpu");
+    expect(exportPath(false, { width: 5760, height: 3240 })).toBe("cpu");
+  });
+});
+
+describe("flatSize", () => {
+  it("is the supersampled picture an Export Frame is scaled down from", () => {
+    expect(flatSize({ width: 1280, height: 720 }, { width: 1280, height: 720 })).toEqual({
+      width: flatWidth(1280, 3840, 6),
+      height: Math.round((flatWidth(1280, 3840, 6) * 720) / 1280),
+    });
+  });
+
+  it("is never smaller than the Export Frame", () => {
+    expect(flatSize({ width: 5760, height: 3240 }, { width: 1920, height: 1080 })).toEqual({
+      width: 5760,
+      height: 3240,
+    });
   });
 });

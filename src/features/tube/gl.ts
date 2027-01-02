@@ -34,11 +34,17 @@ type State = {
 
 export type TriadGl = {
   render: (samples: Surface, layout: TriadGrid, sigma: number, stages: Stages) => Surface | null;
+  fits: (layout: TriadGrid) => boolean;
 };
 
 export function fitsLimits(limits: GlLimits, sizes: readonly number[]): boolean {
   const largest = Math.min(limits.texture, limits.renderbuffer, limits.viewport);
   return sizes.every((size) => size >= 1 && size <= largest);
+}
+
+function fitsLayout(limits: GlLimits, layout: TriadGrid): boolean {
+  const sizes = [layout.width, layout.height, layout.sampleColumns, layout.sampleRows];
+  return fitsLimits(limits, sizes);
 }
 
 export function blurTaps(sigma: number): number {
@@ -184,8 +190,7 @@ function renderGl(
   stages: Stages,
 ) {
   const { gl, surface } = state;
-  const sizes = [layout.width, layout.height, layout.sampleColumns, layout.sampleRows];
-  if (state.lost || gl.isContextLost() || !fitsLimits(state.limits, sizes)) return null;
+  if (state.lost || gl.isContextLost() || !fitsLayout(state.limits, layout)) return null;
   const key = JSON.stringify([layout, sigma, triadPaintKey(stages)]);
   if (state.shown?.samples === samples && state.shown.key === key) return surface;
   state.shown = undefined;
@@ -216,5 +221,6 @@ export function createTriadGl(createSurface: CreateSurface): TriadGl | null {
   });
   return {
     render: (samples, layout, sigma, stages) => renderGl(state, samples, layout, sigma, stages),
+    fits: (layout) => fitsLayout(state.limits, layout),
   };
 }

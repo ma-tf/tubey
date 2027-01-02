@@ -19,6 +19,12 @@ export function cpuExport(width: number, height: number): boolean {
   return width * height > CPU_EXPORT_PIXELS;
 }
 
+export type TriadsPath = "webgl" | "cpu";
+
+export function exportPath(webgl: boolean, size: Size): TriadsPath {
+  return webgl && !cpuExport(size.width, size.height) ? "webgl" : "cpu";
+}
+
 export const RESOLUTIONS = [
   { id: "original", label: "Original (3×)", scale: COMPOSITION_SCALE },
   { id: "downsampled", label: "Downsampled (1×)", scale: 1 },
@@ -37,6 +43,7 @@ export type RenderInput = {
   isStale: () => boolean;
   readback: boolean;
   gl?: TriadGl | null | undefined;
+  glRequired?: boolean | undefined;
   stages: Stages;
   grainSeed?: number | undefined;
 };
@@ -44,6 +51,11 @@ export type RenderInput = {
 export function flatWidth(outputWidth: number, compositionWidth: number, cell: number): number {
   const resolved = Math.min((compositionWidth * MIN_CELL_PIXELS) / cell, MAX_FLAT_WIDTH);
   return Math.max(outputWidth, Math.round(resolved));
+}
+
+export function flatSize(output: Size, picture: Size): Size {
+  const wide = flatWidth(output.width, picture.width * COMPOSITION_SCALE, SOURCE_CELL);
+  return { width: wide, height: Math.max(1, Math.round((wide * picture.height) / picture.width)) };
 }
 
 export async function renderTube(target: Surface, input: RenderInput): Promise<boolean> {
@@ -54,6 +66,7 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   const gl = input.readback && cpuExport(input.width, input.height) ? null : input.gl;
   const painted = await paintTriads(flat, {
     gl,
+    glRequired: input.glRequired,
     source: input.picture,
     grain: stages.grain ? input.grain : undefined,
     stages,
@@ -74,6 +87,20 @@ export async function renderTube(target: Surface, input: RenderInput): Promise<b
   context.drawImage(painted, 0, 0, input.width, input.height);
   if (stages.glass) applyGlass(context, input, input.unit, input.readback && isOffscreen(target));
   return true;
+}
+
+export type ExportFrame = Omit<RenderInput, "width" | "height" | "unit" | "readback"> & {
+  size: { width: number; height: number; unit: number };
+};
+
+export async function renderExportFrame(
+  render: (target: Surface, input: RenderInput) => Promise<boolean>,
+  target: Surface,
+  { size, ...frame }: ExportFrame,
+): Promise<void> {
+  const input = { ...frame, ...size, readback: true };
+  if (input.isStale() || !(await render(target, input)) || input.isStale())
+    throw new Error("The export did not render");
 }
 
 export function exportSize(naturalWidth: number, naturalHeight: number, scale: number) {
