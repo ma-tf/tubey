@@ -10,7 +10,8 @@ import {
   workersWithinMemory,
 } from "@features/tube/render-pool";
 import { createTubeRenderer } from "@features/tube/renderer";
-import { offscreenSurface } from "@features/tube/surface";
+import { loadFile, offscreenSurface } from "@features/tube/surface";
+import { GRAIN_SRC } from "@features/tube/triads";
 import { VideoError } from "@features/tube/video";
 
 const openVideo: OpenVideo = async (file) => {
@@ -33,25 +34,28 @@ const probeVideo: ProbeVideo = async (source, size) => {
   return probeVideoFile(source, size);
 };
 
+let grainLoading: Promise<Blob | undefined> | undefined;
+const grainFile = () => (grainLoading ??= loadFile(GRAIN_SRC));
+
 const renderPool: OpenRenderPool = async (grain, memory) => {
   if (typeof Worker === "undefined") return null;
   const count = workersWithinMemory(renderWorkerCount(navigator.hardwareConcurrency), memory);
   if (count < 2) return null;
-  const copies = grain ? Array.from({ length: count }, () => createImageBitmap(grain)) : [];
+  const file = grain ? await grainFile() : undefined;
+  if (grain && !file) return null;
   return createRenderPool(
     count,
     () => new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" }),
-    await Promise.all(copies),
+    file,
   );
 };
 
-const handle = createTubeRenderer((reply) => postMessage(reply), offscreenSurface, {
-  openVideo,
-  exportVideo,
-  probeVideo,
-  files: exportFiles,
-  renderPool,
-});
+const handle = createTubeRenderer(
+  (reply) => postMessage(reply),
+  offscreenSurface,
+  { openVideo, exportVideo, probeVideo, files: exportFiles, renderPool },
+  grainFile,
+);
 
 void sweepExportFiles().catch(() => undefined);
 

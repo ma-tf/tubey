@@ -47,7 +47,7 @@ export function workersWithinMemory(
 export type FrameSettings = { size: RenderSize; stages: Stages; grainSeed: number | undefined };
 
 export type PoolRequest =
-  | { type: "start"; grain: ImageBitmap | undefined }
+  | { type: "start"; grain: Blob | undefined }
   | ({ type: "frame"; id: number; picture: ImageBitmap } & FrameSettings);
 
 export type PoolReply =
@@ -89,7 +89,7 @@ const SLOW_TO_START = "The render workers took too long to start";
 export function createRenderPool(
   size: number,
   spawn: () => RenderWorker,
-  grains: readonly (ImageBitmap | undefined)[],
+  grain: Blob | undefined,
 ): RenderPool {
   const workers: RenderWorker[] = [];
   const idle: RenderWorker[] = [];
@@ -168,12 +168,10 @@ export function createRenderPool(
       worker.addEventListener("message", (event) => receive(worker, event.data as PoolReply));
       worker.addEventListener("error", () => stop("A render worker failed"));
       worker.addEventListener("messageerror", () => stop("A render worker sent a broken reply"));
-      const grain = grains[index];
-      worker.postMessage({ type: "start", grain }, grain ? [grain] : []);
+      worker.postMessage({ type: "start", grain }, []);
     }
   } catch (error) {
     stop(messageOf(error));
-    for (const grain of grains) grain?.close();
   }
 
   return {
@@ -196,6 +194,7 @@ export type FrameServerDeps = {
   post: (reply: PoolReply, transfer: Transferable[]) => void;
   createSurface: CreateSurface;
   createGl: () => TriadGl | null;
+  decodeGrain: (file: Blob) => Promise<ImageBitmap>;
   toFrame: (surface: Surface) => VideoFrame;
   backed?: (surface: Surface) => boolean;
   render?: (target: Surface, input: RenderInput) => Promise<boolean>;
@@ -232,7 +231,12 @@ export function createFrameServer(deps: FrameServerDeps) {
 
   return async (request: PoolRequest): Promise<void> => {
     if (request.type === "start") {
-      grain = request.grain;
+      try {
+        grain = request.grain && (await deps.decodeGrain(request.grain));
+      } catch (error) {
+        const message = `A render worker could not decode the grain: ${messageOf(error)}`;
+        return deps.post({ type: "failed", message }, []);
+      }
       gl = deps.createGl();
       return deps.post({ type: "ready", webgl: gl !== null }, []);
     }

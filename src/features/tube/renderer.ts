@@ -24,7 +24,7 @@ import {
 } from "@features/tube/render";
 import { maxFramesInFlight } from "@features/tube/render-pool";
 import { sourceKind } from "@features/tube/source";
-import { canvasBacked, context2d, decodeFile, loadBitmap } from "@features/tube/surface";
+import { bitmapOf, canvasBacked, context2d, decodeFile, loadFile } from "@features/tube/surface";
 import { GRAIN_SRC } from "@features/tube/triads";
 import { openingTime, VideoError } from "@features/tube/video";
 import { evenSize } from "@features/tube/video-export";
@@ -454,13 +454,14 @@ export function createTubeRenderer(
   createSurface: CreateSurface,
   video?: Required<Pick<RendererDeps, "openVideo" | "exportVideo" | "probeVideo" | "files">> &
     Pick<RendererDeps, "renderPool">,
+  grainFile: () => Promise<Blob | undefined> = () => loadFile(GRAIN_SRC),
 ) {
   return createRenderer({
     post,
     createSurface,
     ...video,
     decode: decodeFile,
-    grain: () => loadBitmap(GRAIN_SRC),
+    grain: async () => bitmapOf(await grainFile()),
     createGl: () => createTriadGl(createSurface),
   });
 }

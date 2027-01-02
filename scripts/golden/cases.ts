@@ -49,6 +49,7 @@ export type Case = Shared &
         path: PathName;
         sameAs: string;
       }
+    | { kind: "seeds"; source: SourceName; size: Size; seeds: readonly number[] }
   );
 
 const EXPORT_SCALES = [3, 1, 0.5];
@@ -279,6 +280,20 @@ function pooled(spec: DirectSpec): Case {
     path: pathOf(spec),
     sameAs: directId(spec),
   };
+}
+
+const SEEDS_A_COPIED_GRAIN_BREAKS = [133, 267, 400, 1167];
+
+function seedsMatrix(): Case[] {
+  return [
+    {
+      id: `pooled-seeds/cat/gl/${sizeLabel(CAT_SINGLE)}`,
+      kind: "seeds",
+      source: "cat",
+      size: CAT_SINGLE,
+      seeds: SEEDS_A_COPIED_GRAIN_BREAKS,
+    },
+  ];
 }
 
 function pooledMatrix(): Case[] {
@@ -539,6 +554,7 @@ export const CASES: Case[] = [
   ...stagesMatrix(),
   ...grainMatrix(),
   ...pooledMatrix(),
+  ...seedsMatrix(),
   ...triadsMatrix(),
   ...protocolMatrix(),
   ...encodeMatrix(),

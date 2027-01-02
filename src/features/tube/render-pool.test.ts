@@ -66,28 +66,39 @@ function workers() {
 
 function startedPool(size: number) {
   const made = workers();
-  const pool = createRenderPool(size, made.spawn, []);
+  const pool = createRenderPool(size, made.spawn, undefined);
   made.ready();
   return { ...made, pool };
 }
 
 describe("createRenderPool", () => {
-  it("starts each worker with its own copy of the Grain texture", () => {
+  it("starts each worker with the Grain file, for the worker to decode itself", () => {
     const { spawn, spawned } = workers();
-    const grains = [picture(), picture()].map(asBitmap);
+    const grain = new Blob(["grain"]);
 
-    createRenderPool(2, spawn, grains);
+    createRenderPool(2, spawn, grain);
 
     expect(spawned.map((worker) => worker.sent)).toEqual([
-      [{ request: { type: "start", grain: grains[0] }, transfer: [grains[0]] }],
-      [{ request: { type: "start", grain: grains[1] }, transfer: [grains[1]] }],
+      [{ request: { type: "start", grain }, transfer: [] }],
+      [{ request: { type: "start", grain }, transfer: [] }],
     ]);
+  });
+
+  it("is never ready when a worker cannot decode the Grain file", async () => {
+    const { spawn, spawned } = workers();
+    const pool = createRenderPool(2, spawn, new Blob(["grain"]));
+
+    spawned[0]?.emit("message", { type: "ready", webgl: true });
+    spawned[1]?.emit("message", { type: "failed", message: "The grain is broken" });
+
+    await expect(pool.ready).rejects.toThrow("The grain is broken");
+    expect(spawned.map((worker) => worker.terminate.mock.calls.length)).toEqual([1, 1]);
   });
 
   it("starts its workers without a Grain texture where there is none", () => {
     const { spawn, spawned } = workers();
 
-    createRenderPool(1, spawn, []);
+    createRenderPool(1, spawn, undefined);
 
     expect(spawned[0]?.sent).toEqual([
       { request: { type: "start", grain: undefined }, transfer: [] },
@@ -96,7 +107,7 @@ describe("createRenderPool", () => {
 
   it("is ready once every worker has answered", async () => {
     const { spawn, spawned } = workers();
-    const pool = createRenderPool(2, spawn, []);
+    const pool = createRenderPool(2, spawn, undefined);
     let ready = false;
     void pool.ready.then(() => {
       ready = true;
@@ -113,7 +124,7 @@ describe("createRenderPool", () => {
 
   it("sends a Frame to a worker only once that worker is ready", () => {
     const { spawn, spawned } = workers();
-    const pool = createRenderPool(2, spawn, []);
+    const pool = createRenderPool(2, spawn, undefined);
     const first = asBitmap(picture());
 
     void pool.render(first, settings);
@@ -190,7 +201,7 @@ describe("createRenderPool", () => {
 
   it("says which of its workers have WebGL once they are ready", async () => {
     const { spawn, spawned } = workers();
-    const pool = createRenderPool(2, spawn, []);
+    const pool = createRenderPool(2, spawn, undefined);
 
     spawned[1]?.emit("message", { type: "ready", webgl: false });
     spawned[0]?.emit("message", { type: "ready", webgl: true });
@@ -216,7 +227,7 @@ describe("createRenderPool", () => {
     vi.useFakeTimers();
     try {
       const { spawn, spawned } = workers();
-      const pool = createRenderPool(2, spawn, []);
+      const pool = createRenderPool(2, spawn, undefined);
       spawned[0]?.emit("message", { type: "ready", webgl: true });
 
       vi.advanceTimersByTime(READY_TIME_LIMIT_MS - 1);
@@ -249,7 +260,7 @@ describe("createRenderPool", () => {
 
   it("is never ready when a worker dies while starting", async () => {
     const { spawn, spawned } = workers();
-    const pool = createRenderPool(2, spawn, []);
+    const pool = createRenderPool(2, spawn, undefined);
 
     spawned[0]?.emit("message", { type: "ready", webgl: true });
     spawned[1]?.emit("error");
@@ -260,7 +271,6 @@ describe("createRenderPool", () => {
 
   it("is never ready, and stops the workers it made, when one cannot be made", async () => {
     const { spawn, spawned } = workers();
-    const grains = [picture(), picture()];
     let count = 0;
     const pool = createRenderPool(
       2,
@@ -269,12 +279,11 @@ describe("createRenderPool", () => {
         if (count === 2) throw new Error("No more workers");
         return spawn();
       },
-      grains.map(asBitmap),
+      new Blob(["grain"]),
     );
 
     await expect(pool.ready).rejects.toThrow("No more workers");
     expect(spawned[0]?.terminate).toHaveBeenCalled();
-    expect(grains[1]?.close).toHaveBeenCalled();
   });
 
   it("stops its workers and fails the Frames in flight when closed", async () => {
@@ -330,7 +339,7 @@ describe("createRenderPool", () => {
           },
         };
       },
-      [],
+      undefined,
     );
     spawned[0]?.emit("message", { type: "ready", webgl: true });
     const sent = picture();
@@ -352,6 +361,8 @@ function server(
   const gl = { name: "gl" };
   const createGl = vi.fn(() => gl as never);
   const drawn = vi.fn(render ?? (async () => true));
+  const decoded = asBitmap(picture());
+  const decodeGrain = vi.fn(async (_file: Blob) => decoded);
   const made = videoFrame().frame;
   const createSurface = (width: number, height: number) => {
     const surface = { width, height } as unknown as Surface;
@@ -362,11 +373,23 @@ function server(
     post: (reply, transfer) => posted.push({ reply, transfer }),
     createSurface,
     createGl,
+    decodeGrain,
     toFrame: () => made,
     backed,
     render: drawn,
   });
-  return { handle, posted, surfaces, createGl, drawn, made, gl, createSurface };
+  return {
+    handle,
+    posted,
+    surfaces,
+    createGl,
+    drawn,
+    made,
+    gl,
+    createSurface,
+    decodeGrain,
+    decoded,
+  };
 }
 
 describe("createFrameServer", () => {
@@ -388,11 +411,49 @@ describe("createFrameServer", () => {
     expect(posted).toEqual([{ reply: { type: "ready", webgl: false }, transfer: [] }]);
   });
 
-  it("renders a Frame as an Export with its own Grain texture and sends the picture back", async () => {
-    const { handle, posted, surfaces, drawn, made, gl, createSurface } = server();
-    const grain = asBitmap(picture());
+  it("decodes the Grain file it was started with before it answers that it is ready", async () => {
+    const { handle, posted, decodeGrain } = server();
+    const file = new Blob(["grain"]);
+
+    await handle({ type: "start", grain: file });
+
+    expect(decodeGrain.mock.calls).toEqual([[file]]);
+    expect(posted).toEqual([{ reply: { type: "ready", webgl: true }, transfer: [] }]);
+  });
+
+  it("decodes nothing, and renders without Grain, where it was started without a Grain file", async () => {
+    const { handle, drawn, decodeGrain } = server();
+    await handle({ type: "start", grain: undefined });
+
+    await handle({ type: "frame", id: 1, picture: asBitmap(picture()), ...settings });
+
+    expect(decodeGrain).not.toHaveBeenCalled();
+    expect(drawn.mock.calls[0]?.[1].grain).toBeUndefined();
+  });
+
+  it("fails to start, and is never ready, when its Grain file cannot be decoded", async () => {
+    const { handle, posted, createGl, decodeGrain } = server();
+    decodeGrain.mockRejectedValue(new Error("The source image could not be decoded"));
+
+    await handle({ type: "start", grain: new Blob(["broken"]) });
+
+    expect(createGl).not.toHaveBeenCalled();
+    expect(posted).toEqual([
+      {
+        reply: {
+          type: "failed",
+          message:
+            "A render worker could not decode the grain: The source image could not be decoded",
+        },
+        transfer: [],
+      },
+    ]);
+  });
+
+  it("renders a Frame as an Export with the Grain texture it decoded and sends the picture back", async () => {
+    const { handle, posted, surfaces, drawn, made, gl, createSurface, decoded: grain } = server();
     const frame = picture();
-    await handle({ type: "start", grain });
+    await handle({ type: "start", grain: new Blob(["grain"]) });
 
     await handle({ type: "frame", id: 7, picture: asBitmap(frame), ...settings });
 
